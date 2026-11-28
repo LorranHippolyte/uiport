@@ -3,6 +3,14 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { parseFragment, serialize } from "parse5";
 import { extractSection, measureRoot } from "./dom.mjs";
+import {
+  ANIMATIONS_ID,
+  BEHAVIOR,
+  ID_ATTR,
+  METADATA_ID,
+  ROOT_ATTR,
+  ROOT_VALUE,
+} from "./contract.mjs";
 import { parseSrcsetAttribute } from "./srcset.mjs";
 import { resources } from "./resources.mjs";
 import { browserResources } from "./browser-resources.mjs";
@@ -111,6 +119,9 @@ export async function capture(options) {
       const snapshot = await page.evaluate(extractSection, {
         selector,
         omitScripts: options.omitScripts,
+        idAttribute: ID_ATTR,
+        rootAttribute: ROOT_ATTR,
+        rootValue: ROOT_VALUE,
       });
       captures.push(snapshot);
       await cache.settle();
@@ -138,7 +149,12 @@ export async function capture(options) {
         }
         cssContext = contextualCss(cssParts);
       }
-      await cssContext.observe(page, snapshot);
+      // The contextual custom properties are adapted for the exported DOM,
+      // which is the first viewport. The identifiers are assigned by position,
+      // so an observation from another viewport only describes the same
+      // elements while the structure is unchanged.
+      if (snapshot.structure === captures[0].structure)
+        await cssContext.observe(page, snapshot);
     }
     await cache.settle();
     await close();
@@ -316,7 +332,7 @@ export async function capture(options) {
       );
     const metadata = {
       limitations,
-      behavior: "not-tested",
+      behavior: BEHAVIOR,
       source: redactedUrl(sourceUrl),
     };
     const html = `<!doctype html>
@@ -324,22 +340,22 @@ export async function capture(options) {
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(primary.title || "UIport — extracted section")}</title>
-<style>${parts.join("\n").replaceAll("</style", "<\\/style")}</style>
+<style>${parts.join("\n").replace(/<\/style/gi, "<\\/style")}</style>
 ${serialize(head)}
 </head>
 <body${serializeAttributes(primary.bodyAttributes)}>
 ${serialize(fragment)}
-<script type="application/json" id="uiport-metadata">${jsonForInlineScript(metadata)}</script>
-<script type="application/json" id="uiport-animations">${jsonForInlineScript(animations)}</script>
+<script type="application/json" id="${METADATA_ID}">${jsonForInlineScript(metadata)}</script>
+<script type="application/json" id="${ANIMATIONS_ID}">${jsonForInlineScript(animations)}</script>
 <script>
 (() => {
   const find = (id, root = document) => {
-    const direct = root.querySelector('[data-uiport-id="' + CSS.escape(id) + '"]');
+    const direct = root.querySelector('[${ID_ATTR}="' + CSS.escape(id) + '"]');
     if (direct) return direct;
     for (const element of root.querySelectorAll('*')) if (element.shadowRoot) { const found = find(id, element.shadowRoot); if (found) return found; }
     return null;
   };
-  for (const record of JSON.parse(document.getElementById('uiport-animations').textContent)) {
+  for (const record of JSON.parse(document.getElementById('${ANIMATIONS_ID}').textContent)) {
     const target = find(record.targetId);
     if (!target) continue;
     try {
@@ -368,7 +384,7 @@ ${serialize(fragment)}
       ...assets.stats(),
       elements: primary.featureCounts.elements,
       animationsReplayed: animations.length,
-      behavior: "not-tested",
+      behavior: BEHAVIOR,
       limitations,
     };
   } finally {

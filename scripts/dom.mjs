@@ -47,6 +47,9 @@ export function measureRoot(element) {
 export function extractSection({
   selector: targetSelector,
   omitScripts = false,
+  idAttribute = "data-uiport-id",
+  rootAttribute = "data-uiport-root",
+  rootValue = "true",
 }) {
   const target = document.querySelector(targetSelector);
   if (!target) throw new Error("Target disappeared before capture.");
@@ -106,13 +109,13 @@ export function extractSection({
   };
   visit(target);
   deepElements.forEach((element, index) =>
-    element.setAttribute("data-uiport-id", `up-${index}`),
+    element.setAttribute(idAttribute, `up-${index}`),
   );
-  target.setAttribute("data-uiport-root", "true");
+  target.setAttribute(rootAttribute, rootValue);
   let parent = target.parentElement;
   let ancestorId = 0;
   while (parent) {
-    parent.setAttribute("data-uiport-id", `up-ancestor-${ancestorId++}`);
+    parent.setAttribute(idAttribute, `up-ancestor-${ancestorId++}`);
     parent = parent.parentElement;
   }
   let preservedScripts = 0;
@@ -202,7 +205,13 @@ export function extractSection({
       }
     }
     if (source.tagName === "STYLE") {
-      clone.textContent = absolutizeCssUrls(source.textContent, source.baseURI);
+      // A style element created by a script can hold text that an HTML parser
+      // would read as the end of the element. The escape keeps the text in one
+      // piece and is equivalent CSS.
+      clone.textContent = absolutizeCssUrls(
+        source.textContent,
+        source.baseURI,
+      ).replace(/<\/style/gi, "<\\/style");
       return clone;
     }
     if (source.shadowRoot) {
@@ -288,7 +297,7 @@ export function extractSection({
       } catch {}
       animations.push({
         kind: animation.constructor?.name || "Animation",
-        targetId: effect?.target?.getAttribute?.("data-uiport-id") || null,
+        targetId: effect?.target?.getAttribute?.(idAttribute) || null,
         pseudoElement: effect?.pseudoElement || null,
         keyframes,
         timing,

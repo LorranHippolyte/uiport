@@ -11,6 +11,7 @@ import {
   result,
   validateArgs,
 } from "./helpers.mjs";
+import { startStaticServer } from "../scripts/lib.mjs";
 
 const page = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <section id="hero"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'/%3E" srcset="a.svg 1x a.svg 2x" alt="x"></section>`;
@@ -180,6 +181,132 @@ test(
     const validated = await cli(validateArgs(url, out));
     assert.equal(validated.code, 0, validated.stdout + validated.stderr);
     assert.equal(result(validated).results[0].visual.differentPixels, 0);
+  },
+);
+
+test(
+  "a contextual property is bound to the exported element, not to another viewport's",
+  { timeout: 45000 },
+  async (t) => {
+    const temp = await fixture(t),
+      sourceDir = path.join(temp, "source");
+    await fs.mkdir(sourceDir);
+    await fs.writeFile(
+      path.join(sourceDir, "index.html"),
+      `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+       #trigger + #hero .item{--accent:rgb(255,0,0)}
+       #hero .item{background:var(--accent,blue)}
+       </style><div id="trigger"></div><section id="hero"><span class="item">item</span></section>
+       <script>
+       if (innerWidth < 600) {
+         const extra = document.createElement('div');
+         extra.className = 'extra';
+         document.querySelector('#hero').prepend(extra);
+       }
+       </script>`,
+    );
+    const source = await local(t, sourceDir),
+      out = path.join(temp, "out");
+    const captured = await cli(
+      captureArgs(source.url, out, "#hero", "1440x900,375x812"),
+    );
+    assert.equal(captured.code, 2, captured.stdout + captured.stderr);
+    const html = await fs.readFile(path.join(out, "index.html"), "utf8");
+    const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+    const item = html.match(/class="item"[^>]*data-uiport-id="([^"]+)"/);
+    assert.ok(item, "the exported item must carry its identifier");
+    const bound = [...style.matchAll(/\[data-uiport-id="([^"]+)"\]/g)].map(
+      (match) => match[1],
+    );
+    assert.ok(bound.includes(item[1]), "the property must reach the item");
+    // The narrow viewport has an extra element, so its identifiers point to
+    // different elements. Only the identifiers of the exported DOM may be used.
+    assert.deepEqual(bound, [item[1]]);
+  },
+);
+
+test(
+  "a style created by a script survives a closing tag inside its text",
+  { timeout: 45000 },
+  async (t) => {
+    const temp = await fixture(t),
+      sourceDir = path.join(temp, "source");
+    await fs.mkdir(sourceDir);
+    await fs.writeFile(
+      path.join(sourceDir, "index.html"),
+      `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><section id="hero">hero</section>
+       <script>
+       const style=document.createElement('style');
+       style.textContent='#hero::after{content:"</style><b>markup</b>"}';
+       document.getElementById('hero').appendChild(style);
+       </script>`,
+    );
+    const source = await local(t, sourceDir),
+      out = path.join(temp, "out");
+    const captured = await cli(captureArgs(source.url, out));
+    // The fixture keeps its script, so the capture is partial. What matters is
+    // that it does not fail while reading the style.
+    assert.equal(captured.code, 2, captured.stdout + captured.stderr);
+    assert.ok(
+      result(captured).limitations.every(
+        (entry) => entry.code === "SOURCE_RUNTIME_UNVERIFIED",
+      ),
+      captured.stdout,
+    );
+    const html = await fs.readFile(path.join(out, "index.html"), "utf8");
+    // The style must survive as one element, with its whole text inside it.
+    const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(
+      (match) => match[1],
+    );
+    const inline = styles.find((text) => /<\\\/style>/.test(text));
+    assert.ok(inline, "the style element must keep the escaped closing tag");
+    assert.match(inline, /markup/);
+    assert.match(inline, /#hero::after/);
+  },
+);
+
+test(
+  "the preview serves a font with the type the browser expects",
+  { timeout: 20000 },
+  async (t) => {
+    const temp = await fixture(t),
+      sourceDir = path.join(temp, "source");
+    await fs.mkdir(sourceDir);
+    await fs.writeFile(path.join(sourceDir, "font.otf"), "otf-bytes");
+    const server = await startStaticServer(sourceDir);
+    t.after(server.close);
+    const response = await fetch(`${server.url}/font.otf`);
+    assert.equal(response.headers.get("content-type"), "font/otf");
+  },
+);
+
+test(
+  "an export whose metadata was removed is reported instead of read as clean",
+  { timeout: 45000 },
+  async (t) => {
+    const temp = await fixture(t),
+      sourceDir = path.join(temp, "source");
+    await fs.mkdir(sourceDir);
+    await fs.writeFile(
+      path.join(sourceDir, "index.html"),
+      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><section id="hero">hero</section>',
+    );
+    const source = await local(t, sourceDir),
+      out = path.join(temp, "out");
+    const captured = await cli(captureArgs(source.url, out));
+    assert.equal(captured.code, 0, captured.stdout + captured.stderr);
+    const file = path.join(out, "index.html");
+    const html = await fs.readFile(file, "utf8");
+    await fs.writeFile(
+      file,
+      html.replace(
+        /<script type="application\/json" id="uiport-metadata">[\s\S]*?<\/script>/,
+        "",
+      ),
+    );
+    const validated = await cli(validateArgs(source.url, out));
+    assert.equal(validated.code, 1, validated.stdout + validated.stderr);
+    assert.match(result(validated).error.message, /no UIport metadata/);
   },
 );
 

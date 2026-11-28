@@ -115,27 +115,17 @@ export async function stageOutput(directory) {
   return {
     directory: temporary,
     async commit() {
-      // Recheck immediately before moving. Exclusive mkdir prevents replacing a concurrent output.
+      // Recheck immediately before moving. The directory is published with a
+      // single rename, so a reader never observes it half written.
       if (existing) await fs.rmdir(destination); // only succeeds when still empty
-      await fs.mkdir(destination);
-      const moved = [];
       try {
-        for (const name of await fs.readdir(temporary)) {
-          await fs.rename(
-            path.join(temporary, name),
-            path.join(destination, name),
-          );
-          moved.push(name);
-        }
-        committed = true;
+        await fs.rename(temporary, destination);
       } catch (error) {
-        for (const name of moved)
-          await fs
-            .rename(path.join(destination, name), path.join(temporary, name))
-            .catch(() => {});
-        await fs.rmdir(destination).catch(() => {});
+        if (existing)
+          await fs.mkdir(destination, { recursive: true }).catch(() => {});
         throw error;
       }
+      committed = true;
     },
     async cleanup() {
       await fs.rm(temporary, { recursive: true, force: true });
@@ -199,6 +189,7 @@ export function mimeForFile(filePath) {
       [".woff2", "font/woff2"],
       [".woff", "font/woff"],
       [".ttf", "font/ttf"],
+      [".otf", "font/otf"],
       [".mp4", "video/mp4"],
       [".webm", "video/webm"],
       [".json", "application/json"],
