@@ -30,10 +30,13 @@ export function resources(
   const maxConcurrentDownloads = 8;
   let activeDownloads = 0;
   const waitingDownloads = [];
-  // Bytes received from the network count against the total budget as they
-  // arrive. The check and the reservation happen in the same synchronous step,
-  // so concurrent transfers cannot pass the limit together.
+  // Bytes read from the network, and bytes charged against the total budget.
+  // The charge happens before the bytes are retained, so concurrent transfers
+  // cannot pass the limit together; the reported download size stays the
+  // amount actually received.
+  let received = 0;
   function consume(bytes) {
+    received += bytes;
     if (consumed + bytes > options.maxTotalBytes)
       throw new Error("Resource size limit exceeded");
     consumed += bytes;
@@ -313,6 +316,10 @@ export function resources(
     localize,
     css,
     cssValue,
-    stats: () => ({ assets: localPaths.size, downloadedBytes: consumed }),
+    stats: () => ({
+      assets: localPaths.size,
+      downloadedBytes: received,
+      budgetBytes: consumed,
+    }),
   };
 }

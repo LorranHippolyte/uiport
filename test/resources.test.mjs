@@ -181,8 +181,12 @@ test("the total budget is respected when resources are downloaded concurrently",
   assert.ok(exported.length >= 1);
   assert.ok(exported.length < results.length);
   assert.ok(
-    assets.stats().downloadedBytes <= 0.001 * 1024 * 1024,
+    assets.stats().budgetBytes <= 0.001 * 1024 * 1024,
     "the total budget must not be exceeded by concurrent transfers",
+  );
+  assert.ok(
+    assets.stats().downloadedBytes >= assets.stats().budgetBytes,
+    "the received bytes include what was read before the budget refused it",
   );
   assert.ok(limitations.some((entry) => entry.code === "RESOURCE_UNAVAILABLE"));
 });

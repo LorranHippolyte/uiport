@@ -1,7 +1,6 @@
 # Release procedure
 
 Every release must use a reviewed commit on main and explicit maintainer approval for publication. The protected `release` environment is the final publishing gate; merging a pull request alone does not publish a package.
-
 ## Before the release
 
 1. Confirm the npm account controlled by the maintainer, package name availability, 2FA and permissions. Do not infer the npm username from GitHub.
@@ -12,7 +11,13 @@ Every release must use a reviewed commit on main and explicit maintainer approva
 
 The workflow uses Node 24, a compatible npm CLI, GitHub-hosted runners and `id-token: write`. No NPM_TOKEN is stored. Current npm trusted publishing requires npm >=11.5.1 and Node >=22.14; recheck the [official documentation](https://docs.npmjs.com/trusted-publishers/) before release. Provenance is expected from OIDC for this public repository.
 
-The workflow publishes in two situations: a reviewed `v*` tag, or a manual run whose `version` input equals the version in `package.json`. Both require the commit to be on `main`, and both refuse to publish a version that already exists in the registry. The `release` environment approval remains the final gate in either path.
+The workflow publishes in two situations: a reviewed `v*` tag, or a manual run dispatched from that same tag. Both require the tag to be named `v` plus the version in `package.json`, and the commit to be on `main`. A manual run is a recovery path for a failed publication, not an alternative to the tag:
+
+```sh
+gh workflow run publish.yml --ref v0.1.2 -f version=0.1.2
+```
+
+The `release` environment only admits a `v*` tag, so a manual run dispatched from a branch is refused before it reaches the registry. Both paths refuse to publish a version that already exists in the registry, and a registry check that fails for any other reason aborts the run instead of being treated as "not published yet". The `release` environment approval is the final gate in either path; the environment also allows an administrator to bypass it, so treat that approval as a maintainer decision rather than a technical lock.
 
 ## First-package bootstrap (historical)
 

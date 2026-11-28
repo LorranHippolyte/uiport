@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { allowed, parseArgs, optionsFor } from "../scripts/options.mjs";
 import { safeErrorMessage } from "../scripts/lib.mjs";
+import { guardStdout } from "../scripts/stdout.mjs";
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json");
 const argv = process.argv.slice(2);
@@ -102,19 +103,17 @@ try {
       process.exitCode = Number(code);
     } else {
       const options = optionsFor(command, args);
-      const { [command]: run } = await import(`../scripts/${command}.mjs`);
       // A capture or a validation writes exactly one JSON document to stdout.
-      // Anything a dependency prints meanwhile goes to stderr, so automation
-      // can always parse stdout.
-      const stdoutWrite = process.stdout.write;
-      if (command === "capture" || command === "validate")
-        process.stdout.write = (chunk, encoding, callback) =>
-          process.stderr.write(chunk, encoding, callback);
+      // The guard is installed before the command module is loaded, so that
+      // anything printed while loading also goes to the diagnostics channel.
+      const guarded = command === "capture" || command === "validate";
+      const restore = guarded ? guardStdout() : () => {};
       let result;
       try {
+        const { [command]: run } = await import(`../scripts/${command}.mjs`);
         result = await run(options);
       } finally {
-        process.stdout.write = stdoutWrite;
+        restore();
       }
       if (command !== "serve")
         console.log(JSON.stringify(result, null, args.json ? undefined : 2));

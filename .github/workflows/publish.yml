@@ -28,17 +28,25 @@ jobs:
           node-version: "24"
           registry-url: https://registry.npmjs.org
           cache: npm
-      - name: Require reviewed main commit and matching version
+      - name: Require the release tag, a reviewed commit and a matching version
         env:
           DISPATCH_VERSION: ${{ inputs.version }}
         run: |
           git merge-base --is-ancestor HEAD origin/main
-          node --input-type=module -e 'import p from "./package.json" with { type: "json" }; const version = p.version; const ref = process.env.GITHUB_REF_NAME || ""; const dispatch = process.env.GITHUB_EVENT_NAME === "workflow_dispatch"; if (!dispatch && ref !== `v${version}`) process.exit(1); if (dispatch && process.env.DISPATCH_VERSION !== version) process.exit(1)'
+          node --input-type=module -e 'import p from "./package.json" with { type: "json" }; const version = p.version; const ref = process.env.GITHUB_REF_NAME || ""; if (ref !== `v${version}`) process.exit(1); const dispatch = process.env.GITHUB_EVENT_NAME === "workflow_dispatch"; if (dispatch && process.env.DISPATCH_VERSION !== version) process.exit(1)'
       - name: Refuse to publish a version that already exists
         run: |
           version=$(node --input-type=module -e 'import p from "./package.json" with { type: "json" }; process.stdout.write(p.version)')
-          if npm view "uiport@$version" version >/dev/null 2>&1; then
+          set +e
+          output=$(npm view "uiport@$version" version 2>&1)
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
             echo "::error::uiport@$version is already published. Published versions are immutable; publish a new version instead."
+            exit 1
+          fi
+          if [[ "$output" != *E404* ]]; then
+            echo "::error::the registry check failed and the outcome is unknown: $output"
             exit 1
           fi
       - run: npm ci --ignore-scripts

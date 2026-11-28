@@ -9,12 +9,14 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 ### Fixed
 - Keep stdout clean: a capture or a validation writes exactly one JSON document, and anything a dependency prints meanwhile goes to the diagnostics channel.
 - Preserve an unparsable `srcset` unchanged and report `SRCSET_INVALID`, instead of dropping the attribute silently and changing which image the browser picks.
-- Report a selected root that does not render (`SECTION_NOT_VISIBLE`, `SECTION_EMPTY_AREA`) instead of waiting for a screenshot that cannot succeed, and refuse it during validation with an actionable message.
+- Report a selected root that renders nothing (`SECTION_NOT_VISIBLE`, `SECTION_EMPTY_AREA`) instead of waiting for a screenshot that cannot succeed, and refuse it during validation with an actionable message. A root that renders through its children — `display: contents`, a zero-sized wrapper, a parent whose visibility is overridden — is no longer reported as empty.
+- Wait for the decoding of fonts and images after the network idle window, with its own budget, so a slow image is decoded before the source is compared with the export.
+- Report the bytes read from the network and the bytes charged against the total budget separately, and enforce the budget across concurrent transfers instead of counting the bytes of a rejected transfer.
+- Order the reported limitations independently of the locale of the machine.
 - Document `INVALID_RESOURCE_URL` in the support matrix.
-- Enforce the total resource budget across concurrent transfers instead of counting the bytes of a rejected transfer.
 
 ### Changed
-- Accept a manual publication run with an explicit version, and refuse to publish a version that already exists in the registry.
+- Accept a manual publication run only from the release tag, and abort when the registry check fails for a reason other than an unknown version.
 - Download the resources referenced by a section concurrently, with a bounded pool of eight transfers. The total budget, the per-resource limit and the exported files stay the same; a capture of forty assets over a 100 ms round trip went from 8.1 s to 4.5 s.
 - Compare the source and the export without copying pixels one by one: when both sides have the same size their decoded pixels are compared directly. Validating a 20-megapixel section went from 7.9 s to 7.0 s and from 618 MB to 529 MB of resident memory.
 - Collect in the browser only what the export uses. The per-element computed styles, the custom property snapshot and the font list were collected for every element and never read.
