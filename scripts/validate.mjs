@@ -3,6 +3,7 @@ import path from "node:path";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import { chromium } from "playwright-core";
+import { UiportError } from "./errors.mjs";
 import {
   BEHAVIOR,
   LEGACY_ROOT_ATTR,
@@ -76,7 +77,10 @@ export async function validate(options) {
         await waitForPageStable(source, options.settleMs);
         const root = source.locator(options.selector);
         if ((await root.count()) !== 1)
-          throw new Error("Source selector is missing or ambiguous");
+          throw new UiportError(
+            "SELECTOR_AMBIGUOUS",
+            "The source selector matched no element or more than one",
+          );
         const box = await root.boundingBox();
         if (!box || box.width <= 0 || box.height <= 0)
           throw new Error(

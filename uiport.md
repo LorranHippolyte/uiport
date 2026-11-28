@@ -92,12 +92,19 @@ Ajuste `--locale`, `--color-scheme` e `--viewports` conforme a origem e use os m
 
 Os mesmos subcomandos podem ser executados com `npx uiport@0.1.2` no lugar de `node bin/cli.mjs`. Ao testar uma versão ainda não publicada, use o checkout local. Consulte os [comandos e opções](README.pt-BR.md) ou execute `node bin/cli.mjs --help`.
 
+Confira o seletor antes de capturar, sem escrever nada:
+
+```sh
+node bin/cli.mjs capture --url "<URL>" --selector "<SELETOR>" --dry-run
+```
+
 Leia o diagnóstico antes de entregar:
 
 - Capture com retorno **0**: artefato criado sem limitações conhecidas relatadas; não é prova de fidelidade universal.
 - Capture com retorno **2**: artefato parcial criado; investigue cada item de `limitations`.
 - Retorno **1**: falha operacional ou falha das verificações solicitadas no validate.
-- `--json`: resultado em stdout e progresso em stderr. Não confunda um artefato parcial com falha sem saída.
+- `--json`: um único documento JSON em stdout. Sem `--json`, o stdout traz um resumo legível e o progresso vai para stderr. Não confunda um artefato parcial com falha sem saída.
+- `node bin/cli.mjs inspect --dir "<PASTA>"`: lê as limitações de um artefato já exportado, sem abrir navegador.
 
 O idioma padrão permanece `pt-BR`. `capture --omit-scripts` desativa a cópia de scripts da origem e eventos inline; nesse modo, animações WAAPI observadas continuam podendo ser reproduzidas. Sem essa opção, `SOURCE_RUNTIME_UNVERIFIED` pede inspeção do código preservado.
 

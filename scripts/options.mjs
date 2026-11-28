@@ -1,5 +1,6 @@
 // @ts-check
 import path from "node:path";
+import { UiportError } from "./errors.mjs";
 
 export const common = ["json", "help", "version"];
 export const browserOptions = [
@@ -20,6 +21,7 @@ export const allowed = {
     "max-total-mb",
     "omit-scripts",
     "max-scroll-steps",
+    "dry-run",
   ],
   validate: [
     ...common,
@@ -30,6 +32,7 @@ export const allowed = {
     "max-scroll-steps",
   ],
   serve: [...common, "dir", "port"],
+  inspect: [...common, "dir"],
   browser: common,
 };
 const booleans = new Set([
@@ -38,6 +41,7 @@ const booleans = new Set([
   "version",
   "allow-external",
   "omit-scripts",
+  "dry-run",
 ]);
 
 /** @param {string[]} argv @param {string[]} keys */
@@ -47,18 +51,23 @@ export function parseArgs(argv, keys) {
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (!token.startsWith("--"))
-      throw new Error(`Unexpected argument: ${token}`);
+      throw new UiportError("USAGE_INVALID", `Unexpected argument: ${token}`);
     const [key, ...parts] = token.slice(2).split("=");
-    if (!keys.includes(key)) throw new Error(`Unknown option: --${key}`);
+    if (!keys.includes(key))
+      throw new UiportError("USAGE_INVALID", `Unknown option: --${key}`);
     if (Object.hasOwn(result, key))
-      throw new Error(`Repeated option: --${key}`);
+      throw new UiportError("USAGE_INVALID", `Repeated option: --${key}`);
     if (booleans.has(key)) {
-      if (parts.length) throw new Error(`--${key} does not accept a value`);
+      if (parts.length)
+        throw new UiportError(
+          "USAGE_INVALID",
+          `--${key} does not accept a value`,
+        );
       result[key] = true;
     } else {
       const value = parts.length ? parts.join("=") : argv[++i];
       if (!value || value.startsWith("--"))
-        throw new Error(`Missing value for --${key}`);
+        throw new UiportError("USAGE_INVALID", `Missing value for --${key}`);
       result[key] = value;
     }
   }
@@ -69,7 +78,7 @@ export function parseArgs(argv, keys) {
 export function required(args, key) {
   const value = args[key];
   if (typeof value !== "string" || !value.trim())
-    throw new Error(`Missing required --${key}`);
+    throw new UiportError("USAGE_INVALID", `Missing required --${key}`);
   return value.trim();
 }
 
@@ -77,7 +86,8 @@ export function required(args, key) {
 export function numeric(value, key, fallback, min, max) {
   const n = value === undefined ? fallback : Number(value);
   if (typeof value === "boolean" || !Number.isFinite(n) || n < min || n > max) {
-    throw new Error(
+    throw new UiportError(
+      "USAGE_INVALID",
       `--${key} must be a finite number between ${min} and ${max}`,
     );
   }
@@ -92,16 +102,22 @@ export function parseViewports(value = "1440x900,1024x768,768x1024,375x812") {
     .map((item) => {
       const match = /^(\d{2,4})x(\d{2,4})$/i.exec(item.trim());
       if (!match)
-        throw new Error(`Invalid viewport '${item}'. Use WIDTHxHEIGHT.`);
+        throw new UiportError(
+          "USAGE_INVALID",
+          `Invalid viewport '${item}'. Use WIDTHxHEIGHT.`,
+        );
       const width = Number(match[1]),
         height = Number(match[2]);
       if (width < 200 || height < 200 || width > 3840 || height > 3840)
-        throw new Error("Viewport dimensions must be between 200 and 3840");
+        throw new UiportError(
+          "USAGE_INVALID",
+          "Viewport dimensions must be between 200 and 3840",
+        );
       return { width, height, name: `${width}x${height}` };
     })
     .filter((v) => !seen.has(v.name) && seen.add(v.name));
   if (!items.length || items.length > 8)
-    throw new Error("Use between 1 and 8 viewports");
+    throw new UiportError("USAGE_INVALID", "Use between 1 and 8 viewports");
   return items;
 }
 
@@ -113,7 +129,10 @@ export function httpUrl(value) {
     url.username ||
     url.password
   )
-    throw new Error("--url must be HTTP(S) without embedded credentials");
+    throw new UiportError(
+      "USAGE_INVALID",
+      "--url must be HTTP(S) without embedded credentials",
+    );
   return url.href;
 }
 
@@ -122,6 +141,7 @@ export function optionsFor(command, args) {
   const options = {
     json: args.json === true,
     omitScripts: args["omit-scripts"] === true,
+    dryRun: args["dry-run"] === true,
     sourceUrl: "",
     selector: "",
     directory: "",
@@ -170,7 +190,12 @@ export function optionsFor(command, args) {
     options.sourceUrl = httpUrl(required(args, "url"));
     options.selector = required(args, "selector");
   }
-  if (["capture", "validate", "serve"].includes(command))
+  if (command === "capture" && options.dryRun)
+    // A dry run writes nothing, so it needs no destination.
+    options.directory = path.resolve(
+      typeof args.out === "string" ? args.out : ".uiport-dry-run",
+    );
+  else if (["capture", "validate", "serve", "inspect"].includes(command))
     options.directory = path.resolve(
       required(args, command === "capture" ? "out" : "dir"),
     );

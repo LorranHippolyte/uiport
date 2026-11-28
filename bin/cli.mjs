@@ -5,6 +5,8 @@ import path from "node:path";
 import { allowed, parseArgs, optionsFor } from "../scripts/options.mjs";
 import { safeErrorMessage } from "../scripts/lib.mjs";
 import { guardStdout } from "../scripts/stdout.mjs";
+import { describeError, UiportError } from "../scripts/errors.mjs";
+import { report, reportError } from "../scripts/report.mjs";
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json");
 const argv = process.argv.slice(2);
@@ -16,6 +18,7 @@ Usage:
   uiport capture --url URL --selector CSS --out DIRECTORY [options]
   uiport validate --url URL --selector CSS --dir DIRECTORY [options]
   uiport serve --dir DIRECTORY [--port 4173] [--json]
+  uiport inspect --dir DIRECTORY [--json]
   uiport browser install
 
 Capture / validate:
@@ -28,6 +31,7 @@ Capture / validate:
   --json                     One JSON result on stdout; progress on stderr
 Capture:
   --omit-scripts             Omit source scripts and inline event handlers
+  --dry-run                  Check the selector against the page and stop
   --max-resource-mb 20        Maximum copied resource size (0.001–100 MiB)
   --max-total-mb 100          Total resource download budget (0.001–500 MiB)
 Validate:
@@ -49,7 +53,7 @@ try {
     console.log(json ? JSON.stringify({ version }) : version);
   else {
     if (!Object.hasOwn(allowed, command))
-      throw new Error(`Unknown command: ${command}`);
+      throw new UiportError("USAGE_INVALID", `Unknown command: ${command}`);
     const args = parseArgs(
       argv.slice(command === "browser" && argv[1] === "install" ? 2 : 1),
       allowed[command],
@@ -116,20 +120,29 @@ try {
         restore();
       }
       if (command !== "serve")
-        console.log(JSON.stringify(result, null, args.json ? undefined : 2));
+        console.log(
+          args.json ? JSON.stringify(result, null, undefined) : report(result),
+        );
       process.exitCode =
         result.status === "partial" ? 2 : result.status === "failed" ? 1 : 0;
     }
   }
 } catch (error) {
+  const described = describeError(error);
+  // The message of the failure is redacted before it reaches any channel.
+  const message = safeErrorMessage(error);
   if (json)
     console.log(
       JSON.stringify({
         command: Object.hasOwn(allowed, command) ? command : "help",
         status: "failed",
-        error: { code: "OPERATION_FAILED", message: safeErrorMessage(error) },
+        error: {
+          code: described.code,
+          message,
+          hint: described.hint,
+        },
       }),
     );
-  else process.stderr.write(`UIport: ${safeErrorMessage(error)}\n`);
+  else process.stderr.write(`${reportError({ ...described, message })}\n`);
   process.exitCode = 1;
 }

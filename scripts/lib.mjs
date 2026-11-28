@@ -5,6 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { startBrowser } from "./browser-process.mjs";
+import { UiportError } from "./errors.mjs";
 
 export const sha256 = (buffer) =>
   crypto.createHash("sha256").update(buffer).digest("hex");
@@ -94,7 +95,8 @@ export async function inspectOutput(directory) {
       stat.isSymbolicLink() ||
       (await fs.readdir(destination)).length
     )
-      throw new Error(
+      throw new UiportError(
+        "OUTPUT_NOT_EMPTY",
         "Output must be a new or empty directory (not a symlink)",
       );
     existing = true;
@@ -307,7 +309,8 @@ export async function launchChromium(chromium, life) {
       /* try next installed browser */
     }
   }
-  throw new Error(
+  throw new UiportError(
+    "BROWSER_NOT_FOUND",
     "No supported browser found. Run: uiport browser install (or set UIPORT_BROWSER_PATH).",
   );
 }
@@ -324,7 +327,10 @@ export function lifecycle(timeoutMs) {
       for (const fn of [...cleanups].reverse()) await fn().catch(() => {});
     })());
   const cancel = (message) => {
-    reason ||= new Error(message);
+    reason ||= new UiportError(
+      message.startsWith("Operation exceeded") ? "TIMEOUT" : "CANCELLED",
+      message,
+    );
     controller.abort(reason);
     void cleanup();
   };

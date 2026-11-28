@@ -3,6 +3,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { parseFragment, serialize } from "parse5";
 import { extractSection, measureRoot } from "./dom.mjs";
+import { UiportError } from "./errors.mjs";
 import {
   ANIMATIONS_ID,
   BEHAVIOR,
@@ -30,7 +31,51 @@ import {
   waitForPageStable,
 } from "./lib.mjs";
 
+/** Checks the selector against the page without writing anything. */
+async function dryRun(options) {
+  const life = lifecycle(options.timeoutMs);
+  try {
+    const { browser, selected, close } = await launchChromium(chromium, life);
+    const context = await browser.newContext({
+      viewport: options.viewports[0],
+      deviceScaleFactor: 1,
+      locale: options.locale,
+      colorScheme: options.colorScheme,
+      serviceWorkers: "block",
+    });
+    const page = await context.newPage();
+    await page.goto(options.sourceUrl, {
+      waitUntil: "domcontentloaded",
+      timeout: Math.min(60000, options.timeoutMs),
+    });
+    await waitForPageStable(page, options.settleMs);
+    const root = page.locator(options.selector);
+    const matches = await root.count();
+    const visible =
+      matches === 1 ? await root.isVisible().catch(() => false) : false;
+    const version = browser.version();
+    await close();
+    if (matches !== 1)
+      throw new UiportError(
+        matches === 0 ? "SELECTOR_NOT_FOUND" : "SELECTOR_AMBIGUOUS",
+        `Selector must resolve to exactly one element; found ${matches}`,
+      );
+    return {
+      command: "capture",
+      status: "complete",
+      dryRun: true,
+      selector: options.selector,
+      matches,
+      visible,
+      browser: { selected, version },
+    };
+  } finally {
+    await life.close();
+  }
+}
+
 export async function capture(options) {
+  if (options.dryRun) return dryRun(options);
   const { sourceUrl, selector, viewports, settleMs, locale, colorScheme } =
     options;
   await inspectOutput(options.directory);
@@ -96,7 +141,8 @@ export async function capture(options) {
       const root = page.locator(selector);
       const count = await root.count();
       if (count !== 1)
-        throw new Error(
+        throw new UiportError(
+          count === 0 ? "SELECTOR_NOT_FOUND" : "SELECTOR_AMBIGUOUS",
           `Selector must resolve to exactly one element; found ${count}`,
         );
       // A root that does not render is reported instead of waiting for a
@@ -331,6 +377,8 @@ export async function capture(options) {
         "Some observed animations cannot be replayed on DocumentTimeline",
       );
     const metadata = {
+      elements: primary.featureCounts.elements,
+      assets: assets.stats().assets,
       limitations,
       behavior: BEHAVIOR,
       source: redactedUrl(sourceUrl),
