@@ -32,6 +32,14 @@ Contextual custom-property rules that matched the source but lose structural con
 
 Existing prototype exports are accepted by their legacy root marker; validate does not rewrite them. The locale default remains pt-BR.
 
+## Output contract
+
+Without `--json` the result is a readable summary on stdout; with `--json` it is one JSON document. Progress always goes to stderr, and a capture or a validation never writes anything else to stdout.
+
+A failure carries a stable code and a hint: `USAGE_INVALID`, `BROWSER_NOT_FOUND`, `OUTPUT_NOT_EMPTY`, `SELECTOR_NOT_FOUND`, `SELECTOR_AMBIGUOUS`, `TIMEOUT`, `CANCELLED`, `SOURCE_UNREACHABLE`, `ARTIFACT_MISSING` and `INTERNAL`.
+
+`uiport inspect --dir DIR` reads the limitations of an exported section without opening a browser. `uiport capture --dry-run` checks the selector against the page and writes nothing.
+
 ## Limits and diagnostics
 
 - One CSS selector matching one section container, body or html. Body/html export a single whole page without nesting another html/body; html also includes original head scripts.

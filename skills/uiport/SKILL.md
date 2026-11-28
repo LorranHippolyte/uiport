@@ -10,11 +10,42 @@ Use for a request to extract an existing web section into local files. Use pages
 1. Inspect the requested URL and choose one CSS selector matching a section container, or body/html for a full page. Include wrappers/decorations that belong to it; html also includes original head scripts. The selected root must render something at the captured viewport: a root that displays nothing is reported as a partial result.
 2. Use the installed CLI or source checkout. `npx uiport@0.1.2` is the pinned form. When testing an unpublished version, use `node bin/cli.mjs` from its checkout.
 3. If needed, install the matching browser with `uiport browser install`. No browser download is hidden inside capture.
-4. Run `uiport capture --url "URL" --selector "SELECTOR" --out "NEW_DIRECTORY" --json`. The default locale is pt-BR. Match locale/color scheme/viewports to the requested source. Never overwrite an existing nonempty directory.
-5. Read the result. Exit 0 means no known reported limitations, not universal fidelity. Exit 2 means a partial artifact exists; inspect every limitation. Exit 1 means failure. Stdout is JSON, progress is stderr.
-6. Preview with `uiport serve --dir "DIRECTORY"` and compare with `uiport validate --url "URL" --selector "SELECTOR" --dir "DIRECTORY" --json`, using the same viewport/locale/color-scheme options.
-7. Inspect hover/focus, animation and relevant interactions separately. Validation disables animation for screenshots and reports behavior as not tested. Source scripts inside the selection, inline handlers and recognized visual library scripts are retained by default. Use capture --omit-scripts to omit them explicitly. Outside initialization, listeners and framework dependencies are not generically recovered; inspect SOURCE_RUNTIME_UNVERIFIED.
-8. If an effect cannot be isolated from original source, explain the limitation. Do not create a visually similar substitute and call it an extraction. Manual integration of necessary original runtime code is separate work requiring inspection and validation.
-9. Deliver `index.html` and `assets/` only in the extraction folder. Put reports/screenshots outside it. State the path, verified behavior and remaining limitations.
+4. Check the selector first with `uiport capture --url "URL" --selector "SELECTOR" --dry-run`. It reports whether the selector resolves to one visible element and writes nothing.
+5. Run `uiport capture --url "URL" --selector "SELECTOR" --out "NEW_DIRECTORY" --json`. The default locale is pt-BR. Match locale/color scheme/viewports to the requested source. Never overwrite an existing nonempty directory.
+6. Read the result. Exit 0 means no known reported limitations, not universal fidelity. Exit 2 means a partial artifact exists; inspect every limitation. Exit 1 means failure. With `--json` stdout carries one JSON document; without it, stdout carries a readable summary and progress goes to stderr.
+7. Preview with `uiport serve --dir "DIRECTORY"` and compare with `uiport validate --url "URL" --selector "SELECTOR" --dir "DIRECTORY" --json`, using the same viewport/locale/color-scheme options. `uiport inspect --dir "DIRECTORY" --json` reads the limitations of an artifact without opening a browser.
+8. Inspect hover/focus, animation and relevant interactions separately. Validation disables animation for screenshots and reports behavior as not tested. Source scripts inside the selection, inline handlers and recognized visual library scripts are retained by default. Use capture --omit-scripts to omit them explicitly. Outside initialization, listeners and framework dependencies are not generically recovered; inspect SOURCE_RUNTIME_UNVERIFIED.
+9. If an effect cannot be isolated from original source, explain the limitation. Do not create a visually similar substitute and call it an extraction. Manual integration of necessary original runtime code is separate work requiring inspection and validation.
+10. Deliver `index.html` and `assets/` only in the extraction folder. Put reports/screenshots outside it. State the path, verified behavior and remaining limitations.
+
+## When the command fails
+
+The error document carries a `code` and a `hint`.
+
+| Code | What to do |
+|---|---|
+| `USAGE_INVALID` | Fix the arguments; the hint names the option. |
+| `BROWSER_NOT_FOUND` | Run `uiport browser install`, or set `UIPORT_BROWSER_PATH`. |
+| `OUTPUT_NOT_EMPTY` | Choose a new directory, or empty the existing one. |
+| `SELECTOR_NOT_FOUND` | The selector matched nothing: inspect the page, check whether the element needs an interaction first. |
+| `SELECTOR_AMBIGUOUS` | Narrow the selector, or capture the whole page with `--selector body`. |
+| `TIMEOUT` | Raise `--timeout` or reduce `--viewports`. |
+| `CANCELLED` | The run was interrupted. |
+
+## What each limitation asks for
+
+| Limitation | What to do |
+|---|---|
+| `SOURCE_RUNTIME_UNVERIFIED` | Test the interactions before delivering. |
+| `SOURCE_RUNTIME_OMITTED` | The behavior of the section is not reproduced. |
+| `RESOURCE_UNAVAILABLE` | A resource was not downloaded: check it in the output. |
+| `SRCSET_INVALID` | A descriptor list was not parsed: check which image the browser picks. |
+| `SCROLL_LIMIT` | The lazy loading was cut short: raise `--max-scroll-steps`. |
+| `RESPONSIVE_DOM_CHANGED` | The structure changes across viewports; the first viewport was exported. |
+| `SECTION_NOT_VISIBLE` / `SECTION_EMPTY_AREA` | The selected root displays nothing: choose an element that renders. |
+| `CANVAS_STATIC` / `CANVAS_UNREADABLE` | A canvas was exported as a still image, or could not be read. |
+| `EMBED_OMITTED` | An embedded document was disabled. |
+| `ANIMATION_UNSUPPORTED` | An animation could not be replayed. |
+| `CSS_IMPORT_CYCLE` / `CSS_IMPORT_UNSUPPORTED` | A stylesheet import was omitted. |
 
 The tool does not generate React/Next components or clone application backends. The project license covers UIport, not third-party captured assets. Never publish customer extracts or credentials as fixtures.

@@ -4,14 +4,22 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- `uiport inspect --dir DIRECTORY` reads the limitations of an exported section without opening a browser.
+- `uiport capture --dry-run` checks the selector against the page and writes nothing.
+- Every failure carries a stable code and a hint, so a script can branch on it and a person knows what to do.
+
+### Changed
+- Without `--json` the result is a readable summary on stdout; with `--json` it stays one JSON document. Progress always goes to stderr.
+- The agent skill tells what to do with each failure code and each limitation.
+
 ### Fixed
 - Bind a contextual custom property to the element of the exported DOM. The identifiers are assigned by position, so an observation from another viewport could point the property at a different element.
 - Keep a style element created by a script in one piece when its text holds a closing tag, and escape that sequence in the exported CSS whatever its case.
 - Serve a font in the OpenType format with the type the browser expects, instead of an opaque type that the browser refuses to load.
 - Publish the captured directory with a single rename, so a reader never observes it half written.
-
-### Changed
 - The markers that connect a capture to the validation of its result live in one module, and the validation reports an artifact that does not carry them instead of reading it as an empty one.
+- Redact the message of a failure before it reaches any channel, in the readable output as well as in the JSON document.
 
 ## [0.1.2] — 2026-11-28
 
