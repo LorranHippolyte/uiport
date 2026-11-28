@@ -349,7 +349,13 @@ test(
   async (t) => {
     const temp = await fixture(t),
       source = await local(t, path.join(project, "examples/responsive-hero"));
-    assert.equal((await cli(["--version"])).stdout.trim(), "0.1.1");
+    assert.equal(
+      (await cli(["--version"])).stdout.trim(),
+      // The expected version comes from the package itself, so a release bump
+      // does not require editing the test.
+      JSON.parse(await fs.readFile(path.join(project, "package.json"), "utf8"))
+        .version,
+    );
     assert.equal((await cli(["--help"])).code, 0);
     for (const [selector, extra] of [
       ["#missing", []],

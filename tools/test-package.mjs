@@ -7,6 +7,11 @@ import { fileURLToPath } from "node:url";
 import { startStaticServer } from "../scripts/lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The expected version comes from the package itself: a release bump must not
+// require editing the tests.
+const { version } = JSON.parse(
+  await fs.readFile(path.join(root, "package.json"), "utf8"),
+);
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "uiport-package-"));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 async function run(command, args, cwd, env = {}) {
@@ -111,7 +116,7 @@ try {
         consumer,
       )
     ).trim(),
-    "0.1.1",
+    version,
   );
   server = await startStaticServer(
     path.join(installed, "examples", "responsive-hero"),
@@ -169,7 +174,7 @@ try {
   );
   assert.equal(
     (await run(process.execPath, [globalCli, "--version"], temporary)).trim(),
-    "0.1.1",
+    version,
   );
   console.log(
     `Tarball verified: ${pack.files.length} allowlisted files, ${pack.size} bytes; local/global install, npm exec, browser installation from an empty project, capture and offline validation passed outside the checkout.`,
