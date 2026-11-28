@@ -82,6 +82,25 @@ export function report(result) {
     }
     lines.push(...limitations(result.limitations));
     lines.push("  behavior: not tested; inspect the interactions yourself");
+  } else if (result.command === "diff") {
+    const changed = result.results.filter((entry) => !entry.identical);
+    lines.push(
+      changed.length
+        ? `UIport: the two exports differ in ${changed.length} of ${result.results.length} viewports`
+        : `UIport: the two exports are identical in ${result.results.length} viewports`,
+    );
+    for (const entry of changed)
+      lines.push(
+        `  ! ${entry.viewport} — ${(entry.differenceRatio * 100).toFixed(1)}% of the pixels differ`,
+      );
+    for (const code of result.limitations.added)
+      lines.push(
+        `  + ${code} — a limitation the second export reports and the first does not`,
+      );
+    for (const code of result.limitations.removed)
+      lines.push(
+        `  - ${code} — a limitation the first export reports and the second does not`,
+      );
   } else if (result.command === "inspect") {
     lines.push(`UIport: ${result.outputDirectory}`);
     lines.push(

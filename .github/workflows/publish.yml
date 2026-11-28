@@ -54,3 +54,31 @@ jobs:
       - run: npm run check
       - name: Publish through trusted publishing (no long-lived token)
         run: npm publish --access public
+  release-notes:
+    name: GitHub release
+    needs: release
+    if: success()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Create the GitHub release from the changelog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          notes=$(awk -v version="$VERSION" '
+            /^## \[/ { inside = index($0, "[" version "]") > 0; next }
+            inside
+          ' CHANGELOG.md)
+          if [ -z "$notes" ]; then
+            echo "::error::the changelog has no section for $VERSION"
+            exit 1
+          fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "the release $VERSION already exists"
+          else
+            gh release create "$VERSION" --title "UIport $VERSION" --notes "$notes"
+          fi

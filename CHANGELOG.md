@@ -5,6 +5,8 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 ## [Unreleased]
 
 ### Added
+- `uiport diff --before DIRECTORY --after DIRECTORY` compares two exported sections: the pixels they render and the limitations they report.
+- `uiport examples` serves the original examples that ship with the package, so the tool can be tried without choosing a page first.
 - `uiport inspect --dir DIRECTORY` reads the limitations of an exported section without opening a browser.
 - `uiport capture --dry-run` checks the selector against the page and writes nothing.
 - Every failure carries a stable code and a hint, so a script can branch on it and a person knows what to do.

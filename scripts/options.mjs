@@ -33,6 +33,17 @@ export const allowed = {
   ],
   serve: [...common, "dir", "port"],
   inspect: [...common, "dir"],
+  examples: [...common, "port"],
+  diff: [
+    ...common,
+    "before",
+    "after",
+    "viewports",
+    "wait",
+    "timeout",
+    "locale",
+    "color-scheme",
+  ],
   browser: common,
 };
 const booleans = new Set([
@@ -189,6 +200,10 @@ export function optionsFor(command, args) {
   if (command === "capture" || command === "validate") {
     options.sourceUrl = httpUrl(required(args, "url"));
     options.selector = required(args, "selector");
+  }
+  if (command === "diff") {
+    options.before = path.resolve(required(args, "before"));
+    options.after = path.resolve(required(args, "after"));
   }
   if (command === "capture" && options.dryRun)
     // A dry run writes nothing, so it needs no destination.
