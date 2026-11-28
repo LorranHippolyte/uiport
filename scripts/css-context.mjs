@@ -1,10 +1,11 @@
 import postcss from "postcss";
 import { randomUUID } from "node:crypto";
+import { ID_ATTR } from "./contract.mjs";
 
 // Inspect only selector context. No stylesheet or script is executed in this
 // detached document. Keep original declarations, specificity and enclosing
 // media/supports/container/layer rules rather than freezing computed values.
-function missingSelectors({ snapshot, rules }) {
+function missingSelectors({ snapshot, rules, idAttribute }) {
   const copy = document.implementation.createHTMLDocument("");
   for (const { name, value } of snapshot.htmlAttributes)
     copy.documentElement.setAttribute(name, value);
@@ -20,8 +21,8 @@ function missingSelectors({ snapshot, rules }) {
   }
   container.innerHTML = snapshot.html;
   const clones = new Map(
-    [...copy.querySelectorAll("[data-uiport-id]")].map((element) => [
-      element.getAttribute("data-uiport-id"),
+    [...copy.querySelectorAll(`[${idAttribute}]`)].map((element) => [
+      element.getAttribute(idAttribute),
       element,
     ]),
   );
@@ -30,7 +31,7 @@ function missingSelectors({ snapshot, rules }) {
     for (const selector of rule.selectors) {
       try {
         for (const element of document.querySelectorAll(selector)) {
-          const id = element.getAttribute("data-uiport-id");
+          const id = element.getAttribute(idAttribute);
           const cloned = clones.get(id);
           if (cloned && !cloned.matches(selector))
             result.push({ rule: rule.id, selector, id });
@@ -115,6 +116,7 @@ export function contextualCss(stylesheets) {
       const result = await page.evaluate(missingSelectors, {
         snapshot,
         rules: descriptors,
+        idAttribute: ID_ATTR,
       });
       for (const item of result) {
         missing.set(`${item.rule}|${item.selector}|${item.id}`, item);

@@ -4,6 +4,13 @@ import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import { chromium } from "playwright-core";
 import {
+  BEHAVIOR,
+  LEGACY_ROOT_ATTR,
+  METADATA_ID,
+  ROOT_ATTR,
+  ROOT_VALUE,
+} from "./contract.mjs";
+import {
   launchChromium,
   lifecycle,
   log,
@@ -124,14 +131,24 @@ export async function validate(options) {
         });
         await waitForPageStable(local, options.settleMs);
         // Legacy root markers remain supported for existing user exports.
-        const rootSelector = (await local
-          .locator('[data-uiport-root="true"]')
+        const isCurrent = (await local
+          .locator(`[${ROOT_ATTR}="${ROOT_VALUE}"]`)
           .count())
-          ? '[data-uiport-root="true"]'
-          : '[data-effect-extractor-root="true"]';
+          ? true
+          : false;
+        const rootSelector = isCurrent
+          ? `[${ROOT_ATTR}="${ROOT_VALUE}"]`
+          : `[${LEGACY_ROOT_ATTR}="${ROOT_VALUE}"]`;
         const localRoot = local.locator(rootSelector);
         if ((await localRoot.count()) !== 1)
           throw new Error("UIport extraction root is missing or ambiguous");
+        // An export of this version carries its metadata. Without it the
+        // artifact was changed after the capture, and the result would report
+        // no limitation at all.
+        if (isCurrent && !(await local.locator(`#${METADATA_ID}`).count()))
+          throw new Error(
+            "The exported section has no UIport metadata; it was modified after the capture",
+          );
         const localBox = await localRoot.boundingBox();
         if (!localBox || localBox.width <= 0 || localBox.height <= 0)
           throw new Error(
@@ -176,10 +193,10 @@ export async function validate(options) {
           failedRequests.length === 0 &&
           (options.allowExternal || externalRequests.length === 0);
         const captureLimitations = (await local
-          .locator("#uiport-metadata")
+          .locator(`#${METADATA_ID}`)
           .count())
           ? await local
-              .locator("#uiport-metadata")
+              .locator(`#${METADATA_ID}`)
               .evaluate((el) => JSON.parse(el.textContent).limitations)
           : [];
         results.push({
@@ -199,7 +216,7 @@ export async function validate(options) {
             failedRequests,
             externalBlocked: !options.allowExternal,
           },
-          behavior: "not-tested",
+          behavior: BEHAVIOR,
           captureLimitations,
           errors,
           scrollLimited,
@@ -214,7 +231,7 @@ export async function validate(options) {
       command: "validate",
       status: results.every((r) => r.pass) ? "complete" : "failed",
       browser: { selected, version: browser.version() },
-      behavior: "not-tested",
+      behavior: BEHAVIOR,
       results,
     };
   } finally {

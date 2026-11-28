@@ -4,6 +4,15 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+- Bind a contextual custom property to the element of the exported DOM. The identifiers are assigned by position, so an observation from another viewport could point the property at a different element.
+- Keep a style element created by a script in one piece when its text holds a closing tag, and escape that sequence in the exported CSS whatever its case.
+- Serve a font in the OpenType format with the type the browser expects, instead of an opaque type that the browser refuses to load.
+- Publish the captured directory with a single rename, so a reader never observes it half written.
+
+### Changed
+- The markers that connect a capture to the validation of its result live in one module, and the validation reports an artifact that does not carry them instead of reading it as an empty one.
+
 ## [0.1.2] — 2026-11-28
 
 ### Fixed
