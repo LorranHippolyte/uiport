@@ -63,6 +63,8 @@ Abra `http://127.0.0.1:4174`. A pasta de saída pode ser movida e servida novame
 | `serve --dir PASTA --port 4173` | Abre servidor local; encerra com Ctrl+C |
 | `validate --url URL --selector CSS --dir PASTA` | Compara imagens e verifica erros de recursos |
 | `inspect --dir PASTA` | Lê as limitações de uma seção exportada, sem abrir navegador |
+| `diff --before PASTA --after PASTA` | Compara duas seções exportadas: o que renderizam e o que relatam |
+| `examples` | Serve os exemplos originais que acompanham o pacote |
 | `browser install` | Instala Chromium compatível com a versão de Playwright do pacote |
 | `--help` / `--version` | Mostra ajuda ou versão sem abrir navegador |
 

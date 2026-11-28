@@ -117,6 +117,54 @@ test(
 );
 
 test(
+  "two exports are compared by what they render",
+  { timeout: 60000 },
+  async (t) => {
+    const temp = await fixture(t),
+      sourceDir = path.join(temp, "source");
+    await fs.mkdir(sourceDir);
+    await fs.writeFile(path.join(sourceDir, "index.html"), page);
+    const source = await local(t, sourceDir),
+      before = path.join(temp, "before"),
+      after = path.join(temp, "after");
+    const captured = await cli(captureArgs(source.url, before));
+    assert.equal(captured.code, 0, captured.stdout + captured.stderr);
+    await fs.cp(before, after, { recursive: true });
+    const same = await cli([
+      "diff",
+      "--before",
+      before,
+      "--after",
+      after,
+      "--viewports",
+      "800x600",
+      "--json",
+    ]);
+    assert.equal(same.code, 0, same.stdout + same.stderr);
+    assert.equal(result(same).identical, true, same.stdout);
+    const file = path.join(after, "index.html");
+    const html = await fs.readFile(file, "utf8");
+    await fs.writeFile(
+      file,
+      html.replace("rgb(0, 170, 170)", "rgb(255, 0, 0)"),
+    );
+    const changed = await cli([
+      "diff",
+      "--before",
+      before,
+      "--after",
+      after,
+      "--viewports",
+      "800x600",
+      "--json",
+    ]);
+    assert.equal(changed.code, 2, changed.stdout + changed.stderr);
+    assert.equal(result(changed).identical, false);
+    assert.ok(result(changed).results[0].differenceRatio > 0);
+  },
+);
+
+test(
   "an error carries a code and a hint that tells what to do",
   { timeout: 20000 },
   async (t) => {

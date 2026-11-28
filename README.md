@@ -63,6 +63,8 @@ Open `http://127.0.0.1:4174`. You can move that output directory and serve it ag
 | `serve --dir DIR --port 4173` | Preview on loopback; stop with Ctrl+C |
 | `validate --url URL --selector CSS --dir DIR` | Compare screenshots and observe resource errors |
 | `inspect --dir DIR` | Read the limitations of an exported section, without a browser |
+| `diff --before DIR --after DIR` | Compare two exported sections: what they render and what they report |
+| `examples` | Serve the original examples that ship with the package |
 | `browser install` | Install Chromium matched to the bundled Playwright version |
 | `--help` / `--version` | Inspect the CLI without starting a browser |
 

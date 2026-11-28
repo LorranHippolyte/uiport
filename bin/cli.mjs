@@ -19,9 +19,11 @@ Usage:
   uiport validate --url URL --selector CSS --dir DIRECTORY [options]
   uiport serve --dir DIRECTORY [--port 4173] [--json]
   uiport inspect --dir DIRECTORY [--json]
+  uiport diff --before DIRECTORY --after DIRECTORY [--json]
+  uiport examples [--port 4173] [--json]
   uiport browser install
 
-Capture / validate:
+Capture / validate / diff:
   --viewports 1440x900,1024x768,768x1024,375x812
   --wait 1200                 Settle time per navigation (ms, 0–60000)
   --timeout 120000            Whole operation deadline (ms, 1000–600000)
@@ -119,7 +121,7 @@ try {
       } finally {
         restore();
       }
-      if (command !== "serve")
+      if (command !== "serve" && command !== "examples")
         console.log(
           args.json ? JSON.stringify(result, null, undefined) : report(result),
         );
