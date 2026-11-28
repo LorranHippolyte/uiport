@@ -1,6 +1,6 @@
 # Security policy
 
-The latest 0.1.x release is the supported line once released. Before the first release, report against the current development branch.
+The latest 0.1.x release is the supported line.
 
 Please use GitHub's **Report a vulnerability** feature:
 https://github.com/LorranHippolyte/uiport/security/advisories/new

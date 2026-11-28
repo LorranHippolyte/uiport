@@ -15,6 +15,32 @@ import {
   lifecycle,
   launchChromium,
 } from "../scripts/lib.mjs";
+import { guardStdout } from "../scripts/stdout.mjs";
+
+test("the stdout guard routes writes to the diagnostics channel and restores stdout", () => {
+  const original = process.stdout.write;
+  const stdout = [];
+  const diagnostics = [];
+  process.stdout.write = (chunk) => {
+    stdout.push(String(chunk));
+    return true;
+  };
+  try {
+    const restore = guardStdout({
+      write: (chunk) => {
+        diagnostics.push(String(chunk));
+        return true;
+      },
+    });
+    process.stdout.write("noise\n");
+    restore();
+    process.stdout.write("result\n");
+  } finally {
+    process.stdout.write = original;
+  }
+  assert.deepEqual(stdout, ["result\n"]);
+  assert.deepEqual(diagnostics, ["noise\n"]);
+});
 
 test("arguments reject unknown, duplicated, missing and non-finite values", () => {
   for (const argv of [

@@ -92,19 +92,20 @@ export async function capture(options) {
           `Selector must resolve to exactly one element; found ${count}`,
         );
       // A root that does not render is reported instead of waiting for a
-      // screenshot that can never succeed.
-      const rendered = await page.evaluate(measureRoot, { selector });
-      if (!rendered.visible)
+      // screenshot that can never succeed. The locator is used for the
+      // measurement so that a root inside an open shadow tree is found.
+      const rendered = await root.evaluate(measureRoot);
+      if (rendered.hidden)
         limitation(
           limitations,
           "SECTION_NOT_VISIBLE",
-          `The selected root is not visible at ${viewport.name}; its markup is exported but renders empty`,
+          `The selected root is hidden at ${viewport.name}; its markup is exported but displays nothing`,
         );
-      else if (rendered.width <= 0 || rendered.height <= 0)
+      else if (!rendered.visible)
         limitation(
           limitations,
           "SECTION_EMPTY_AREA",
-          `The selected root has no rendered size at ${viewport.name}; its markup is exported but renders empty`,
+          `The selected root has no rendered size at ${viewport.name}; its markup is exported but displays nothing`,
         );
       else await root.scrollIntoViewIfNeeded();
       const snapshot = await page.evaluate(extractSection, {
@@ -289,11 +290,10 @@ export async function capture(options) {
     if (failure) throw failure.reason;
     // Resources are localized concurrently, so the order in which problems
     // are observed is not stable. Sorting keeps the reported result
-    // reproducible from one run to the next.
-    limitations.sort((a, b) =>
-      a.code === b.code
-        ? a.message.localeCompare(b.message)
-        : a.code.localeCompare(b.code),
+    // reproducible from one run to the next and from one machine to another.
+    const compare = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+    limitations.sort(
+      (a, b) => compare(a.code, b.code) || compare(a.message, b.message),
     );
     // Context-dependent custom properties retain their original conditions;
     // ordinary inherited/responsive variables are never frozen to one viewport.

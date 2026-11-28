@@ -1,17 +1,47 @@
 // Runs inside the source browser. No Node state is captured by this function.
-export function measureRoot({ selector: targetSelector }) {
-  const element = document.querySelector(targetSelector);
-  if (!element) return { visible: false, width: 0, height: 0 };
-  const style = getComputedStyle(element);
-  const rect = element.getBoundingClientRect();
-  return {
-    visible:
-      element.getClientRects().length > 0 &&
-      style.visibility !== "hidden" &&
-      style.display !== "none",
-    width: rect.width,
-    height: rect.height,
+// Measures whether the selected root renders something of its own or through
+// its children. A root without a box of its own can still be visible:
+// `display: contents`, a zero-sized wrapper around an absolutely positioned
+// child, or a parent whose visibility is overridden by a child.
+export function measureRoot(element) {
+  const renders = (node) => {
+    const style = getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+    if (
+      node.checkVisibility &&
+      !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    )
+      return false;
+    const box = node.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
   };
+  let width = 0;
+  let height = 0;
+  for (const child of element.children) {
+    if (!renders(child)) continue;
+    const box = child.getBoundingClientRect();
+    width = Math.max(width, box.width);
+    height = Math.max(height, box.height);
+  }
+  if (renders(element)) {
+    const box = element.getBoundingClientRect();
+    width = Math.max(width, box.width);
+    height = Math.max(height, box.height);
+  }
+  const style = getComputedStyle(element);
+  const displaysNothing = width <= 0 || height <= 0;
+  // A root hidden by its own style displays nothing even when a child could
+  // override the visibility. A root without a box is empty instead.
+  const hidden =
+    displaysNothing &&
+    (style.display === "none" ||
+      style.visibility === "hidden" ||
+      (element.checkVisibility &&
+        !element.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+        })));
+  return { hidden, visible: !displaysNothing, width, height };
 }
 
 export function extractSection({
