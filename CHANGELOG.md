@@ -4,6 +4,8 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.3] — 2026-11-28
+
 ### Added
 - `uiport diff --before DIRECTORY --after DIRECTORY` compares two exported sections: the pixels they render and the limitations they report.
 - `uiport examples` serves the original examples that ship with the package, so the tool can be tried without choosing a page first.
