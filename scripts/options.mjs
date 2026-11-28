@@ -147,14 +147,40 @@ export function httpUrl(value) {
   return url.href;
 }
 
-/** @param {string} command @param {Record<string, string | boolean>} args */
+/**
+ * @typedef {object} Options
+ * @property {boolean} json
+ * @property {boolean} omitScripts
+ * @property {boolean} dryRun
+ * @property {string} sourceUrl
+ * @property {string} selector
+ * @property {string} before
+ * @property {string} after
+ * @property {string} directory
+ * @property {{width:number,height:number,name:string}[]} viewports
+ * @property {number} settleMs
+ * @property {number} timeoutMs
+ * @property {string} locale
+ * @property {'light' | 'dark'} colorScheme
+ * @property {number} maxResourceBytes
+ * @property {number} maxTotalBytes
+ * @property {number} maxScrollSteps
+ * @property {number} maximumDifferenceRatio
+ * @property {boolean} allowExternal
+ * @property {number} port
+ */
+
+/** @param {string} command @param {Record<string, string | boolean>} args @returns {Options} */
 export function optionsFor(command, args) {
+  /** @type {Options} */
   const options = {
     json: args.json === true,
     omitScripts: args["omit-scripts"] === true,
     dryRun: args["dry-run"] === true,
     sourceUrl: "",
     selector: "",
+    before: "",
+    after: "",
     directory: "",
     viewports: parseViewports(
       typeof args.viewports === "string" ? args.viewports : undefined,

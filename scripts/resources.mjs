@@ -12,7 +12,7 @@ import {
   limitation,
 } from "./lib.mjs";
 
-/** @param {string} directory @param {import('./options.mjs').optionsFor extends (...args: any[]) => infer T ? T : never} options @param {AbortSignal} signal @param {{code:string,message:string}[]} limitations @param {{get:(url:string)=>Promise<any>} | undefined} [browserCache] */
+/** @param {string} directory @param {import('./options.mjs').Options} options @param {AbortSignal} signal @param {{code:string,message:string}[]} limitations @param {{get:(url:string)=>Promise<any>} | undefined} [browserCache] */
 export function resources(
   directory,
   options,
@@ -29,12 +29,14 @@ export function resources(
   const localPaths = new Set();
   const maxConcurrentDownloads = 8;
   let activeDownloads = 0;
+  /** @type {((value?: unknown) => void)[]} */
   const waitingDownloads = [];
   // Bytes read from the network, and bytes charged against the total budget.
   // The charge happens before the bytes are retained, so concurrent transfers
   // cannot pass the limit together; the reported download size stays the
   // amount actually received.
   let received = 0;
+  /** @param {number} bytes */
   function consume(bytes) {
     received += bytes;
     if (consumed + bytes > options.maxTotalBytes)
@@ -178,6 +180,7 @@ export function resources(
     // Most declarations carry no URL at all: parsing them is wasted work.
     if (!/url\(|image-set\(/i.test(value)) return value;
     const parsed = valueParser(value);
+    /** @type {any[]} */
     const nodes = [];
     parsed.walk((node) => {
       if (node.type === "function" && node.value.toLowerCase() === "url") {
@@ -217,19 +220,22 @@ export function resources(
   /** @param {string} text @param {string} base @param {Set<string>} [stack] */
   async function css(text, base, stack = new Set()) {
     const root = postcss.parse(text, { from: undefined });
+    /** @type {import('postcss').Declaration[]} */
     const declarations = [];
     root.walkDecls((decl) => {
       declarations.push(decl);
     });
+    /** @type {import('postcss').AtRule[]} */
     const imports = [];
     root.walkAtRules(/^import$/i, (rule) => {
       imports.push(rule);
     });
     for (const rule of imports) {
       const parsed = valueParser(rule.params);
-      const first = parsed.nodes.find(
+      const firstIndex = parsed.nodes.findIndex(
         (n) => n.type !== "space" && n.type !== "comment",
       );
+      const first = parsed.nodes[firstIndex];
       const raw =
         first?.type === "string"
           ? first.value
@@ -256,7 +262,7 @@ export function resources(
       }
       const imported = await download(url);
       if (!imported) {
-        rule.params = `url(${JSON.stringify(url)}) ${valueParser.stringify(parsed.nodes.slice(parsed.nodes.indexOf(first) + 1))}`;
+        rule.params = `url(${JSON.stringify(url)}) ${valueParser.stringify(parsed.nodes.slice(firstIndex + 1))}`;
         continue;
       }
       let body = await css(
@@ -265,19 +271,27 @@ export function resources(
         new Set([...stack, url]),
       );
       const tail = parsed.nodes
-        .slice(parsed.nodes.indexOf(first) + 1)
+        .slice(firstIndex + 1)
         .filter((n) => n.type !== "space" && n.type !== "comment");
       const wrappers = [];
       if (tail[0]?.value === "layer") {
         const layer = tail.shift();
         wrappers.push([
           "layer",
-          layer.type === "function" ? valueParser.stringify(layer.nodes) : "",
+          layer?.type === "function"
+            ? valueParser.stringify(
+                /** @type {import('postcss-value-parser').FunctionNode} */ (
+                  layer
+                ).nodes,
+              )
+            : "",
         ]);
       }
       if (tail[0]?.type === "function" && tail[0].value === "supports") {
-        const supports = tail[0];
-        tail.shift();
+        const supports =
+          /** @type {import('postcss-value-parser').FunctionNode} */ (
+            tail.shift()
+          );
         const v = valueParser.stringify(supports.nodes);
         wrappers.push([
           "supports",
