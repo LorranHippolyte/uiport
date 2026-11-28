@@ -69,7 +69,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ github.ref_name }}
         run: |
-          notes=$(awk -v version="$VERSION" '
+          # The tag carries a leading "v"; the changelog section does not.
+          notes=$(awk -v version="${VERSION#v}" '
             /^## \[/ { inside = index($0, "[" version "]") > 0; next }
             inside
           ' CHANGELOG.md)
