@@ -145,6 +145,30 @@ test(
 );
 
 test(
+  "the published directory can be read by another account",
+  { timeout: 45000 },
+  async (t) => {
+    const temp = await fixture(t),
+      sourceDir = path.join(temp, "source");
+    await fs.mkdir(sourceDir);
+    await fs.writeFile(
+      path.join(sourceDir, "index.html"),
+      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><section id="hero">hero</section>',
+    );
+    const source = await local(t, sourceDir),
+      out = path.join(temp, "out");
+    const captured = await cli(captureArgs(source.url, out));
+    assert.equal(captured.code, 0, captured.stdout + captured.stderr);
+    const mode = (await fs.stat(out)).mode & 0o777;
+    // The staging directory is private; the published one must not be.
+    assert.ok(
+      mode & 0o044,
+      `the published directory must be readable, got ${mode.toString(8)}`,
+    );
+  },
+);
+
+test(
   "a slow image is decoded before the source is compared with the export",
   { timeout: 90000 },
   async (t) => {

@@ -17,6 +17,10 @@ export const CODES = {
     "The source page could not be loaded. Check the address and that the page is reachable.",
   ARTIFACT_MISSING:
     "The directory has no exported section. Run `uiport capture` first.",
+  ARTIFACT_DAMAGED:
+    "The exported section is incomplete: it has no UIport metadata or no extraction root. Capture it again.",
+  COMPARISON_TOO_LARGE:
+    "The section exceeds the 20 megapixel comparison limit. Compare a narrower section or a single viewport.",
   INTERNAL: "The operation failed for an unexpected reason.",
 };
 

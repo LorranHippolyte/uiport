@@ -135,11 +135,8 @@ export async function validate(options) {
         });
         await waitForPageStable(local, options.settleMs);
         // Legacy root markers remain supported for existing user exports.
-        const isCurrent = (await local
-          .locator(`[${ROOT_ATTR}="${ROOT_VALUE}"]`)
-          .count())
-          ? true
-          : false;
+        const isCurrent =
+          (await local.locator(`[${ROOT_ATTR}="${ROOT_VALUE}"]`).count()) > 0;
         const rootSelector = isCurrent
           ? `[${ROOT_ATTR}="${ROOT_VALUE}"]`
           : `[${LEGACY_ROOT_ATTR}="${ROOT_VALUE}"]`;
@@ -151,7 +148,7 @@ export async function validate(options) {
         // no limitation at all.
         if (isCurrent && !(await local.locator(`#${METADATA_ID}`).count()))
           throw new Error(
-            "The exported section has no UIport metadata; it was modified after the capture",
+            "The exported section has no UIport metadata; capture it again",
           );
         const localBox = await localRoot.boundingBox();
         if (!localBox || localBox.width <= 0 || localBox.height <= 0)

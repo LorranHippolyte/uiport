@@ -4,43 +4,59 @@
 // `display: contents`, a zero-sized wrapper around an absolutely positioned
 // child, or a parent whose visibility is overridden by a child.
 export function measureRoot(element) {
-  const renders = (node) => {
-    const style = getComputedStyle(node);
-    if (style.display === "none" || style.visibility === "hidden") return false;
-    if (
+  const styleOf = (node) => getComputedStyle(node);
+  const hiddenByStyle = (node) => {
+    const style = styleOf(node);
+    if (style.display === "none" || style.visibility === "hidden") return true;
+    return Boolean(
       node.checkVisibility &&
-      !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-    )
-      return false;
-    const box = node.getBoundingClientRect();
-    return box.width > 0 && box.height > 0;
+      !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+    );
   };
+  // The largest box that renders, considering the element itself, its
+  // descendants at any depth and the text it holds. A root without a box of
+  // its own is still visible when something inside it renders.
   let width = 0;
   let height = 0;
-  for (const child of element.children) {
-    if (!renders(child)) continue;
-    const box = child.getBoundingClientRect();
-    width = Math.max(width, box.width);
-    height = Math.max(height, box.height);
-  }
-  if (renders(element)) {
-    const box = element.getBoundingClientRect();
-    width = Math.max(width, box.width);
-    height = Math.max(height, box.height);
-  }
-  const style = getComputedStyle(element);
+  const consider = (box) => {
+    if (box.width > 0 && box.height > 0) {
+      width = Math.max(width, box.width);
+      height = Math.max(height, box.height);
+    }
+  };
+  const walk = (node, depth, inheritedOpacity) => {
+    if (depth > 16) return;
+    const style = styleOf(node);
+    if (style.display === "none" || style.visibility === "hidden") return;
+    if (style.contentVisibility === "hidden") return;
+    // The opacity of the ancestors multiplies, so a transparent ancestor
+    // hides everything below it.
+    const opacity = inheritedOpacity * (Number(style.opacity) || 0);
+    if (opacity <= 0) return;
+    const box = node.getBoundingClientRect();
+    consider(box);
+    // Text nodes have no box of their own. A range over the content reports
+    // theirs, but only when the element does not clip that text away: a
+    // zero-sized box with overflow hidden hides it, while `display: contents`
+    // lays the text out in the parent.
+    const holdsText = style.display === "contents" || box.height > 0;
+    if (holdsText && node.textContent && node.textContent.trim()) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) consider(rect);
+    }
+    for (const child of node.children) walk(child, depth + 1, opacity);
+  };
+  walk(element, 0, 1);
   const displaysNothing = width <= 0 || height <= 0;
   // A root hidden by its own style displays nothing even when a child could
   // override the visibility. A root without a box is empty instead.
+  // `display: contents` has no box of its own, and the browser reports it as
+  // not visible even when its children render.
   const hidden =
     displaysNothing &&
-    (style.display === "none" ||
-      style.visibility === "hidden" ||
-      (element.checkVisibility &&
-        !element.checkVisibility({
-          checkOpacity: true,
-          checkVisibilityCSS: true,
-        })));
+    styleOf(element).display !== "contents" &&
+    hiddenByStyle(element);
   return { hidden, visible: !displaysNothing, width, height };
 }
 

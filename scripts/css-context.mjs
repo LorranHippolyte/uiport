@@ -151,7 +151,7 @@ export function contextualCss(stylesheets) {
         const selectors = descriptors[id].selectors.map((selector) => {
           const ids = observations.get(`${id}|${selector}`);
           return ids?.size
-            ? `:is(${selector}, :where(${[...ids].map((elementId) => `[data-uiport-id="${elementId}"]`).join(", ")}))`
+            ? `:is(${selector}, :where(${[...ids].map((elementId) => `[${ID_ATTR}="${elementId}"]`).join(", ")}))`
             : selector;
         });
         let fallback = postcss.rule({ selector: selectors.join(", ") });

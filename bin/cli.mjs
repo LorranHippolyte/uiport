@@ -27,10 +27,11 @@ Capture / validate / diff:
   --viewports 1440x900,1024x768,768x1024,375x812
   --wait 1200                 Settle time per navigation (ms, 0–60000)
   --timeout 120000            Whole operation deadline (ms, 1000–600000)
-  --max-scroll-steps 80       Bounded lazy-loading scroll (1–1000)
   --locale pt-BR              Browser locale
   --color-scheme light        light | dark
   --json                     One JSON result on stdout; progress on stderr
+Capture / validate:
+  --max-scroll-steps 80       Bounded lazy-loading scroll (1–1000)
 Capture:
   --omit-scripts             Omit source scripts and inline event handlers
   --dry-run                  Check the selector against the page and stop
@@ -42,6 +43,7 @@ Validate:
 
 Exit codes: capture 0 = complete, 2 = partial, 1 = error.
 Validate 0 = requested visual/network checks passed, 1 = failed.
+Diff 0 = the exports are the same, 2 = they differ, 1 = error.
 Visual checks do not certify behavior. Use pages you own or have permission to reuse.
 Browser installation is explicit. Set UIPORT_BROWSER_PATH to choose an executable.
 --help and --version work without a browser. Documentation: https://github.com/LorranHippolyte/uiport
