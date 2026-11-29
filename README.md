@@ -4,7 +4,7 @@
 
 UIport captures a rendered section as editable HTML, original CSS and local assets. Inspect it, compare it with the source, and make it a starting point for your own work. Runs locally, from your terminal or coding agent. No account, API key or hosted service.
 
-[Português brasileiro](README.pt-BR.md) · [Support matrix](docs/support.md) · [Contributing](CONTRIBUTING.md)
+[Português brasileiro](README.pt-BR.md) · [Support matrix](docs/support.md) · [Engineering review](docs/analysis.md) · [Contributing](CONTRIBUTING.md)
 
 ![An original responsive section created for UIport](docs/demo.png)
 
@@ -86,6 +86,8 @@ Without `--json` the result is a readable summary on stdout; with `--json` it is
 Validation disables animations for screenshots. It compares pixels with a default 2% difference allowance and up to 5 px height difference; this does not certify hover, clicks, scroll animation or framework state. External requests are **blocked by default** in the exported page, including another localhost port. `--allow-external` opts out of that offline check. Existing prototype exports remain usable with `validate`; its legacy root marker is recognized without rewriting the folder. New exports use UIport markers. Inspect the [support matrix](docs/support.md) before interpreting a passing result.
 
 Migration compatibility and intentional command/default changes: [migration notes](docs/migration.md).
+
+What the engineering review found, what was changed, what was measured and what was deliberately left alone: [engineering review](docs/analysis.md).
 
 ## Use with a coding agent
 

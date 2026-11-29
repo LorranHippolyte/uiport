@@ -4,6 +4,9 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- `docs/analysis.md` records the engineering review: what was examined, what was found, what was measured, what the independent reviews found, and what was deliberately left alone.
+
 ### Changed
 - The support matrix states two boundaries the tool always had. The export is the DOM of the first viewport, so a section that changes the class of an element across viewports can bind a contextual property to the rule of another viewport; the validation reports the consequence. The redaction covers credentials, queries and fragments and keeps the path of a URL.
 
