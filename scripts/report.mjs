@@ -84,23 +84,26 @@ export function report(result) {
     lines.push("  behavior: not tested; inspect the interactions yourself");
   } else if (result.command === "diff") {
     const changed = result.results.filter((entry) => !entry.identical);
-    lines.push(
-      changed.length
-        ? `UIport: the two exports differ in ${changed.length} of ${result.results.length} viewports`
-        : `UIport: the two exports are identical in ${result.results.length} viewports`,
-    );
-    for (const entry of changed)
+    const views = result.results.length === 1 ? "viewport" : "viewports";
+    const added = result.limitations.added || [];
+    const removed = result.limitations.removed || [];
+    if (!changed.length && !added.length && !removed.length)
       lines.push(
-        `  ! ${entry.viewport} — ${(entry.differenceRatio * 100).toFixed(1)}% of the pixels differ`,
+        `UIport: the two exports are identical in ${result.results.length} ${views}`,
       );
-    for (const code of result.limitations.added)
+    else {
       lines.push(
-        `  + ${code} — a limitation the second export reports and the first does not`,
+        `UIport: the two exports differ — ${changed.length} of ${result.results.length} ${views} with different pixels, ${added.length} limitation(s) added and ${removed.length} removed`,
       );
-    for (const code of result.limitations.removed)
-      lines.push(
-        `  - ${code} — a limitation the first export reports and the second does not`,
-      );
+      for (const entry of changed)
+        lines.push(
+          `  ! ${entry.viewport} — ${(entry.differenceRatio * 100).toFixed(1)}% of the pixels differ${entry.dimensionsMatch ? "" : `, and the height differs by ${entry.heightDifference} px`}`,
+        );
+      for (const entry of added)
+        lines.push(`  + ${entry.code} — reported only by the second export`);
+      for (const entry of removed)
+        lines.push(`  - ${entry.code} — reported only by the first export`);
+    }
   } else if (result.command === "inspect") {
     lines.push(`UIport: ${result.outputDirectory}`);
     lines.push(
