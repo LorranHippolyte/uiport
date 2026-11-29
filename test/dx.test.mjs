@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import http from "node:http";
 import path from "node:path";
 import { captureArgs, cli, fixture, local, result } from "./helpers.mjs";
 
@@ -241,6 +242,124 @@ test(
       result(run).limitations.removed[0].code,
       "SOURCE_RUNTIME_UNVERIFIED",
     );
+  },
+);
+
+test(
+  "a section behind a login is captured with the session the user prepared",
+  { timeout: 60000 },
+  async (t) => {
+    const temp = await fixture(t);
+    const html =
+      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<section id="hero">area reservada</section>';
+    const server = http.createServer((request, response) => {
+      if (request.headers.cookie?.includes("session=abc")) {
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end(html);
+      } else {
+        response.writeHead(401, { "content-type": "text/html" });
+        response.end("<!doctype html><p>sem sessao</p>");
+      }
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => server.close());
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const state = path.join(temp, "state.json");
+    await fs.writeFile(
+      state,
+      JSON.stringify({
+        cookies: [
+          {
+            name: "session",
+            value: "abc",
+            domain: "127.0.0.1",
+            path: "/",
+            expires: -1,
+            httpOnly: false,
+            secure: false,
+            sameSite: "Lax",
+          },
+        ],
+        origins: [],
+      }),
+    );
+    const out = path.join(temp, "out");
+    const captured = await cli([
+      "capture",
+      "--url",
+      origin,
+      "--selector",
+      "#hero",
+      "--out",
+      out,
+      "--viewports",
+      "800x600",
+      "--storage-state",
+      state,
+      "--json",
+    ]);
+    assert.equal(captured.code, 0, captured.stdout + captured.stderr);
+    // The file belongs to the user: it is used, never copied, and its path is
+    // not written anywhere.
+    const exported = await fs.readFile(path.join(out, "index.html"), "utf8");
+    assert.doesNotMatch(exported, /state\.json/);
+    assert.match(exported, /"authenticated":true/);
+    assert.deepEqual(await fs.readdir(path.join(out, "assets")), []);
+    // Without the session the same address does not open the section.
+    const without = await cli([
+      "capture",
+      "--url",
+      origin,
+      "--selector",
+      "#hero",
+      "--out",
+      path.join(temp, "out2"),
+      "--viewports",
+      "800x600",
+      "--json",
+    ]);
+    assert.equal(without.code, 1);
+    assert.equal(result(without).error.code, "SELECTOR_NOT_FOUND");
+  },
+);
+
+test(
+  "a session state that cannot be used is refused with an actionable code",
+  { timeout: 20000 },
+  async (t) => {
+    const temp = await fixture(t);
+    const missing = path.join(temp, "absent.json");
+    const run = await cli([
+      "capture",
+      "--url",
+      "http://127.0.0.1:1/",
+      "--selector",
+      "#hero",
+      "--out",
+      path.join(temp, "out"),
+      "--storage-state",
+      missing,
+      "--json",
+    ]);
+    assert.equal(run.code, 1, run.stdout + run.stderr);
+    assert.equal(result(run).error.code, "USAGE_INVALID");
+    const broken = path.join(temp, "broken.json");
+    await fs.writeFile(broken, "{not json");
+    const second = await cli([
+      "capture",
+      "--url",
+      "http://127.0.0.1:1/",
+      "--selector",
+      "#hero",
+      "--out",
+      path.join(temp, "out2"),
+      "--storage-state",
+      broken,
+      "--json",
+    ]);
+    assert.equal(second.code, 1, second.stdout + second.stderr);
+    assert.equal(result(second).error.code, "USAGE_INVALID");
   },
 );
 

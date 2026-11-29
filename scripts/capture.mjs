@@ -43,6 +43,8 @@ async function dryRun(options) {
       locale: options.locale,
       colorScheme: options.colorScheme,
       serviceWorkers: "block",
+      // The session the user prepared, and only on the page of the source.
+      ...(options.storageState ? { storageState: options.storageState } : {}),
     });
     const page = await context.newPage();
     await page.goto(options.sourceUrl, {
@@ -109,6 +111,8 @@ export async function capture(options) {
       locale,
       colorScheme,
       serviceWorkers: "block",
+      // The session the user prepared, and only on the page of the source.
+      ...(options.storageState ? { storageState: options.storageState } : {}),
     });
     const page = await context.newPage();
     const cache = browserResources(page, options, life.signal);
@@ -403,6 +407,9 @@ export async function capture(options) {
       limitations,
       behavior: BEHAVIOR,
       source: redactedUrl(sourceUrl),
+      // The fact that a session was used is worth recording; the file that
+      // carries it is not, and it never leaves the machine of the user.
+      ...(options.storageState ? { authenticated: true } : {}),
     };
     const html = `<!doctype html>
 <html lang="${escapeHtml(locale)}"${serializeAttributes(primary.htmlAttributes)}>

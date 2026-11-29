@@ -12,7 +12,7 @@ try {
   source = await startStaticServer(path.join(root, "examples/responsive-hero"));
   const output = path.join(temp, "output");
   const result = await capture(
-    optionsFor("capture", {
+    await optionsFor("capture", {
       url: source.url,
       selector: "#hero",
       out: output,

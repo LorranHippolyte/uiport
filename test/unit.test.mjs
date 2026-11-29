@@ -42,7 +42,7 @@ test("the stdout guard routes writes to the diagnostics channel and restores std
   assert.deepEqual(diagnostics, ["noise\n"]);
 });
 
-test("arguments reject unknown, duplicated, missing and non-finite values", () => {
+test("arguments reject unknown, duplicated, missing and non-finite values", async () => {
   for (const argv of [
     ["--wat"],
     ["--url"],
@@ -60,7 +60,7 @@ test("arguments reject unknown, duplicated, missing and non-finite values", () =
     "file:///tmp/index.html",
     "https://user:password@example.org/",
   ])
-    assert.throws(() => optionsFor("capture", { ...base, url }));
+    await assert.rejects(() => optionsFor("capture", { ...base, url }));
   for (const [key, value] of [
     ["timeout", "NaN"],
     ["wait", "Infinity"],
@@ -71,7 +71,9 @@ test("arguments reject unknown, duplicated, missing and non-finite values", () =
     ["max-diff-ratio", "NaN"],
     ["color-scheme", "sepia"],
   ])
-    assert.throws(() => optionsFor("capture", { ...base, [key]: value }));
+    await assert.rejects(() =>
+      optionsFor("capture", { ...base, [key]: value }),
+    );
   assert.throws(() => parseViewports("10x20"));
   assert.throws(() => parseViewports("800x600,wat"));
   assert.deepEqual(
@@ -79,12 +81,14 @@ test("arguments reject unknown, duplicated, missing and non-finite values", () =
     ["800x600"],
   );
   assert.equal(
-    optionsFor(
-      "capture",
-      parseArgs(
-        ["--url=http://localhost", "--selector", "#hero", "--out", "output"],
-        allowed.capture,
-      ),
+    (
+      await optionsFor(
+        "capture",
+        parseArgs(
+          ["--url=http://localhost", "--selector", "#hero", "--out", "output"],
+          allowed.capture,
+        ),
+      )
     ).selector,
     "#hero",
   );

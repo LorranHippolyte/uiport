@@ -54,6 +54,10 @@ Measured on the same machine, before and after:
 - `uiport examples` serves the examples that ship with the package, so the tool can be tried without choosing a page first.
 - Dependabot watches the dependencies and the actions, `CODEOWNERS` names the maintainer, and the publication workflow creates the GitHub release from the section of the changelog that belongs to the tag.
 
+### The session of the user
+
+The tool imports no session of its own and handles no password. It accepts the standard mechanism of the browser — a state file the user prepares and controls — reads it, uses it on the source page only, and never copies it into the output or writes its path anywhere. The exported section opens without it, exactly as the person who receives it would open it.
+
 ### The dependencies themselves
 
 Every update was reviewed before it was merged, not after. The two that mattered:
@@ -88,8 +92,8 @@ Two findings were measured before being decided against, and both are now stated
 
 The exclusions are deliberate and still hold: no export to React, Vue, Next or Tailwind; no visual selector, browser extension, graphical interface or hosted gallery; no crawling or batch capture; no generic isolation of GSAP, ScrollTrigger or Framer; no closed shadow roots, no dynamic WebGL or canvas fidelity, no Firefox or WebKit; no personal sessions or cookies; no public API and no paid artificial intelligence.
 
-The one that deserves a second look is the personal session: the standard mechanism of the browser — a state file the user controls — would cover the many real sections that sit behind a login, without the tool ever handling a password. It is a scope decision, not a technical obstacle.
+The one that deserved a second look was the personal session, and it was taken. The tool imports no session of its own and handles no password. It accepts the standard mechanism of the browser — a state file the user prepares and controls — reads it, uses it on the source page only, and never copies it into the output or writes its path anywhere. The exported section opens without it, exactly as the person who receives it would open it. What was excluded was the tool handling the credentials; what remains excluded is that.
 
 ## The state
 
-The published line is 0.1.4, with signed provenance tied to the tag. The suite has sixty-one tests and runs on Linux, macOS and Windows. The examples, the documentation in two languages, the agent skill and the launch kit are in the repository. The next release carries the two boundaries described above.
+The published line carries signed provenance tied to the tag. The suite runs on Linux, macOS and Windows. The examples, the documentation in two languages, the agent skill and the launch kit are in the repository.

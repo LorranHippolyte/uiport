@@ -25,10 +25,10 @@ Requer **Node.js 22.14+**; recomendamos Node 24 LTS. O Chromium é instalado exp
 Execute os comandos em uma pasta de sua escolha, que pode estar vazia. O `npx` obtém o UIport automaticamente; não é necessário criar um `package.json` nem rodar `npm install` nessa pasta. `browser install` prepara o Chromium no cache compartilhado do Playwright.
 
 ```sh
-npx uiport@0.1.4 browser install
-npx uiport@0.1.4 capture --url "https://seu-site.example" --selector "#hero" --out ./minha-secao
-npx uiport@0.1.4 serve --dir ./minha-secao
-npx uiport@0.1.4 validate --url "https://seu-site.example" --selector "#hero" --dir ./minha-secao
+npx uiport@0.1.5 browser install
+npx uiport@0.1.5 capture --url "https://seu-site.example" --selector "#hero" --out ./minha-secao
+npx uiport@0.1.5 serve --dir ./minha-secao
+npx uiport@0.1.5 validate --url "https://seu-site.example" --selector "#hero" --dir ./minha-secao
 ```
 
 Para escolher o seletor, use **Inspecionar elemento** no navegador. Ele precisa encontrar exatamente um container, como `main`, `section` ou `div`, e esse container precisa renderizar algo no tamanho de tela capturado: uma raiz que não exibe nada é relatada como resultado parcial. Use `body` para capturar a página visível completa ou `html` para incluir também scripts originais do head. Isso captura uma página, sem percorrer automaticamente outras URLs do site.
@@ -68,7 +68,9 @@ Abra `http://127.0.0.1:4174`. A pasta de saída pode ser movida e servida novame
 | `browser install` | Instala Chromium compatível com a versão de Playwright do pacote |
 | `--help` / `--version` | Mostra ajuda ou versão sem abrir navegador |
 
-Capture e validate aceitam `--viewports`, `--wait`, `--timeout`, `--max-scroll-steps`, `--locale`, `--color-scheme` e `--json`. `capture --dry-run` confere o seletor na página sem escrever nada. Padrões: `1440x900,1024x768,768x1024,375x812`, espera de 1200 ms, prazo total de 120 s, 80 passos de rolagem, idioma `pt-BR` e tema `light`. Use o mesmo `--locale` nos dois comandos quando precisar de outro idioma.
+Capture e validate aceitam `--viewports`, `--wait`, `--timeout`, `--max-scroll-steps`, `--locale`, `--color-scheme` e `--json`. `capture --dry-run` confere o seletor na página sem escrever nada.
+
+Uma seção que fica atrás de um login pode ser capturada com `--storage-state FILE`, o arquivo de estado de sessão que o próprio browser produz. O arquivo é seu: o UIport o lê, usa apenas na página de origem e nunca o copia para a saída nem grava o caminho dele em lugar algum. A seção exportada abre sem ele, exatamente como abriria para quem a recebe. Padrões: `1440x900,1024x768,768x1024,375x812`, espera de 1200 ms, prazo total de 120 s, 80 passos de rolagem, idioma `pt-BR` e tema `light`. Use o mesmo `--locale` nos dois comandos quando precisar de outro idioma.
 
 A captura limita recursos copiados a 20 MiB por arquivo e 100 MiB no total, configuráveis por `--max-resource-mb` e `--max-total-mb`. A captura reaproveita respostas recebidas pelo navegador, incluindo recursos que exigem Referer, e usa fetch HTTP como fallback. Os orçamentos limitam bytes retidos e baixados pela exportação, não a memória completa do navegador nem o buffer temporário materializado pelo Playwright. O fetch de fallback tem prazo de até 15 s.
 

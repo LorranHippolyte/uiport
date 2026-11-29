@@ -25,10 +25,10 @@ Requires **Node.js 22.14+**; Node 24 LTS recommended. Chromium is installed expl
 Run these commands in any directory, including an empty one. `npx` fetches UIport automatically; you do not need a `package.json` or `npm install` in that directory. `browser install` prepares Chromium in Playwright's shared browser cache.
 
 ```sh
-npx uiport@0.1.4 browser install
-npx uiport@0.1.4 capture --url "https://your-site.example" --selector "#hero" --out ./my-section
-npx uiport@0.1.4 serve --dir ./my-section
-npx uiport@0.1.4 validate --url "https://your-site.example" --selector "#hero" --dir ./my-section
+npx uiport@0.1.5 browser install
+npx uiport@0.1.5 capture --url "https://your-site.example" --selector "#hero" --out ./my-section
+npx uiport@0.1.5 serve --dir ./my-section
+npx uiport@0.1.5 validate --url "https://your-site.example" --selector "#hero" --dir ./my-section
 ```
 
 Choose the selector using your browser's **Inspect element** tool. It must match exactly one container, such as `main`, `section` or a `div`, and that container must render something at the captured viewport: a root that displays nothing is reported as a partial result. Use `body` to capture the whole visible page, or `html` to include original head scripts as well. This captures one page, not a multi-page crawl.
@@ -68,7 +68,9 @@ Open `http://127.0.0.1:4174`. You can move that output directory and serve it ag
 | `browser install` | Install Chromium matched to the bundled Playwright version |
 | `--help` / `--version` | Inspect the CLI without starting a browser |
 
-`capture` and `validate` share `--viewports`, `--wait`, `--timeout`, `--max-scroll-steps`, `--locale`, `--color-scheme` and `--json`. `capture --dry-run` checks the selector against the page and writes nothing. Defaults: four viewports (`1440x900,1024x768,768x1024,375x812`), 1200 ms settle time, 120 s whole-operation deadline and 80 scroll steps. The default locale is `pt-BR`; use the same `--locale` and `--color-scheme` in capture and validation.
+`capture` and `validate` share `--viewports`, `--wait`, `--timeout`, `--max-scroll-steps`, `--locale`, `--color-scheme` and `--json`. `capture --dry-run` checks the selector against the page and writes nothing.
+
+A section that sits behind a login can be captured with `--storage-state FILE`, the session state file the browser itself produces. The file is yours: UIport reads it, uses it on the source page only, and never copies it into the output or writes its path anywhere. The exported section opens without it, exactly as the person who receives it would open it. Defaults: four viewports (`1440x900,1024x768,768x1024,375x812`), 1200 ms settle time, 120 s whole-operation deadline and 80 scroll steps. The default locale is `pt-BR`; use the same `--locale` and `--color-scheme` in capture and validation.
 
 Capture limits copied resources to 20 MiB each and 100 MiB in total. Override with `--max-resource-mb` and `--max-total-mb`. The capture reuses responses received by its fresh browser context (including resources requiring Referer), then uses HTTP fetch as fallback. Budgets limit retained response bytes and exported downloads, not the browser's complete memory or the temporary buffer materialized by Playwright. Fallback fetching has a 15 s request deadline.
 

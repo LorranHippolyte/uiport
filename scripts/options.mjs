@@ -1,4 +1,5 @@
 // @ts-check
+import fs from "node:fs/promises";
 import path from "node:path";
 import { UiportError } from "./errors.mjs";
 
@@ -22,6 +23,7 @@ export const allowed = {
     "omit-scripts",
     "max-scroll-steps",
     "dry-run",
+    "storage-state",
   ],
   validate: [
     ...common,
@@ -30,6 +32,7 @@ export const allowed = {
     "max-diff-ratio",
     "allow-external",
     "max-scroll-steps",
+    "storage-state",
   ],
   serve: [...common, "dir", "port"],
   inspect: [...common, "dir"],
@@ -91,6 +94,46 @@ export function required(args, key) {
   if (typeof value !== "string" || !value.trim())
     throw new UiportError("USAGE_INVALID", `Missing required --${key}`);
   return value.trim();
+}
+
+/**
+ * Reads the session state the user prepared, when one is given. The file
+ * belongs to the user and stays on their machine: it is read by the browser
+ * and never copied into the output.
+ * @param {string | boolean | undefined} value
+ */
+export async function storageState(value) {
+  if (typeof value !== "string" || !value) return undefined;
+  const file = path.resolve(value);
+  let content;
+  try {
+    content = await fs.readFile(file, "utf8");
+  } catch (error) {
+    throw new UiportError(
+      "USAGE_INVALID",
+      `The session state file could not be read: ${file}`,
+    );
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    throw new UiportError(
+      "USAGE_INVALID",
+      `The session state file is not valid JSON: ${file}`,
+    );
+  }
+  if (typeof parsed !== "object" || parsed === null)
+    throw new UiportError(
+      "USAGE_INVALID",
+      `The session state file is not a session state: ${file}`,
+    );
+  if (!Array.isArray(parsed.cookies) && !parsed.origins)
+    throw new UiportError(
+      "USAGE_INVALID",
+      `The session state file has neither cookies nor origins: ${file}`,
+    );
+  return file;
 }
 
 /** @param {unknown} value @param {string} key @param {number} fallback @param {number} min @param {number} max */
@@ -157,6 +200,7 @@ export function httpUrl(value) {
  * @property {string} before
  * @property {string} after
  * @property {string} directory
+ * @property {string | undefined} storageState
  * @property {{width:number,height:number,name:string}[]} viewports
  * @property {number} settleMs
  * @property {number} timeoutMs
@@ -170,8 +214,8 @@ export function httpUrl(value) {
  * @property {number} port
  */
 
-/** @param {string} command @param {Record<string, string | boolean>} args @returns {Options} */
-export function optionsFor(command, args) {
+/** @param {string} command @param {Record<string, string | boolean>} args @returns {Promise<Options>} */
+export async function optionsFor(command, args) {
   /** @type {Options} */
   const options = {
     json: args.json === true,
@@ -182,6 +226,7 @@ export function optionsFor(command, args) {
     before: "",
     after: "",
     directory: "",
+    storageState: undefined,
     viewports: parseViewports(
       typeof args.viewports === "string" ? args.viewports : undefined,
     ),
@@ -232,6 +277,7 @@ export function optionsFor(command, args) {
   if (command === "capture" || command === "validate") {
     options.sourceUrl = httpUrl(required(args, "url"));
     options.selector = required(args, "selector");
+    options.storageState = await storageState(args["storage-state"]);
   }
   if (command === "diff") {
     options.before = path.resolve(required(args, "before"));
