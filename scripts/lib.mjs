@@ -86,7 +86,10 @@ export function extensionFor(url, contentType = "") {
 export async function inspectOutput(directory) {
   const destination = path.resolve(directory);
   if (destination === path.parse(destination).root)
-    throw new Error("Refusing a filesystem root as output");
+    throw new UiportError(
+      "USAGE_INVALID",
+      "Refusing a filesystem root as output",
+    );
   let existing = false;
   try {
     const stat = await fs.lstat(destination);
@@ -294,7 +297,10 @@ export async function launchChromium(chromium, life) {
     );
   if (override) {
     if (!fsSync.existsSync(override))
-      throw new Error("UIPORT_BROWSER_PATH does not exist");
+      throw new UiportError(
+        "BROWSER_NOT_FOUND",
+        "UIPORT_BROWSER_PATH does not exist; set it to an executable, or run: uiport browser install",
+      );
     return {
       ...(await launch({ executablePath: override }).catch((error) => {
         life?.check();
@@ -322,6 +328,30 @@ export async function launchChromium(chromium, life) {
     "BROWSER_NOT_FOUND",
     "No supported browser found. Run: uiport browser install (or set UIPORT_BROWSER_PATH).",
   );
+}
+
+const UNREACHABLE = [
+  "ERR_CONNECTION_REFUSED",
+  "ERR_NAME_NOT_RESOLVED",
+  "ERR_INTERNET_DISCONNECTED",
+  "ERR_CONNECTION_CLOSED",
+  "ERR_CONNECTION_RESET",
+  "ERR_ADDRESS_UNREACHABLE",
+  "ERR_EMPTY_RESPONSE",
+  "ERR_UNSAFE_PORT",
+];
+
+/** Turns a navigation failure into the code that says what to do about it. */
+export function navigationError(error, url) {
+  if (error instanceof UiportError) return error;
+  const message = String(error?.message || "");
+  if (UNREACHABLE.some((code) => message.includes(code)))
+    return new UiportError(
+      "SOURCE_UNREACHABLE",
+      `The page could not be reached: ${redactedUrl(url)}`,
+      { cause: error },
+    );
+  return error;
 }
 
 /** Tracks resources so timeouts and SIGINT/SIGTERM also close failed runs. */
@@ -360,6 +390,12 @@ export function lifecycle(timeoutMs) {
       if (!reason && performance.now() >= deadline)
         cancel(`Operation exceeded ${timeoutMs} ms`);
       if (reason) throw reason;
+    },
+    // The reason of a cancellation, when there is one. A pending browser
+    // operation rejects with the error of the browser before this one is
+    // noticed, and the reason is the one the caller should see.
+    failure() {
+      return reason;
     },
     remaining() {
       this.check();

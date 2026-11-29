@@ -25,10 +25,10 @@ Requires **Node.js 22.14+**; Node 24 LTS recommended. Chromium is installed expl
 Run these commands in any directory, including an empty one. `npx` fetches UIport automatically; you do not need a `package.json` or `npm install` in that directory. `browser install` prepares Chromium in Playwright's shared browser cache.
 
 ```sh
-npx uiport@0.1.3 browser install
-npx uiport@0.1.3 capture --url "https://your-site.example" --selector "#hero" --out ./my-section
-npx uiport@0.1.3 serve --dir ./my-section
-npx uiport@0.1.3 validate --url "https://your-site.example" --selector "#hero" --dir ./my-section
+npx uiport@0.1.4 browser install
+npx uiport@0.1.4 capture --url "https://your-site.example" --selector "#hero" --out ./my-section
+npx uiport@0.1.4 serve --dir ./my-section
+npx uiport@0.1.4 validate --url "https://your-site.example" --selector "#hero" --dir ./my-section
 ```
 
 Choose the selector using your browser's **Inspect element** tool. It must match exactly one container, such as `main`, `section` or a `div`, and that container must render something at the captured viewport: a root that displays nothing is reported as a partial result. Use `body` to capture the whole visible page, or `html` to include original head scripts as well. This captures one page, not a multi-page crawl.
@@ -81,7 +81,7 @@ Set `UIPORT_BROWSER_PATH` to explicitly choose an executable. Otherwise UIport t
 - **Exit 1:** command failed, or validation failed its requested checks.
 - **Validation exit 0:** the observed visual/network checks passed. Behavior remains `not-tested`.
 
-Without `--json` the result is a readable summary on stdout; with `--json` it is one JSON document. Progress always goes to stderr. `serve --json` emits one readiness document and stays running until stopped. A script calling capture must handle exit 2, not treat every nonzero exit as “no files”. An existing nonempty output directory is never overwritten. Retained source code is reported as `SOURCE_RUNTIME_UNVERIFIED`: test its interactions; a screenshot match is not proof that all runtime dependencies survived.
+Without `--json` the result is a readable summary on stdout; with `--json` it is one JSON document. Progress always goes to stderr. `inspect` exits 2 when the exported section reports a limitation and 1 when it is missing or damaged. `serve --json` emits one readiness document and stays running until stopped. A script calling capture must handle exit 2, not treat every nonzero exit as “no files”. An existing nonempty output directory is never overwritten. Retained source code is reported as `SOURCE_RUNTIME_UNVERIFIED`: test its interactions; a screenshot match is not proof that all runtime dependencies survived.
 
 Validation disables animations for screenshots. It compares pixels with a default 2% difference allowance and up to 5 px height difference; this does not certify hover, clicks, scroll animation or framework state. External requests are **blocked by default** in the exported page, including another localhost port. `--allow-external` opts out of that offline check. Existing prototype exports remain usable with `validate`; its legacy root marker is recognized without rewriting the folder. New exports use UIport markers. Inspect the [support matrix](docs/support.md) before interpreting a passing result.
 

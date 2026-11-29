@@ -8,7 +8,7 @@ description: Capture a rendered web section as editable HTML, original CSS and l
 Use for a request to extract an existing web section into local files. Use pages the user owns or has permission to reuse. Do not redesign or invent replacement effects.
 
 1. Inspect the requested URL and choose one CSS selector matching a section container, or body/html for a full page. Include wrappers/decorations that belong to it; html also includes original head scripts. The selected root must render something at the captured viewport: a root that displays nothing is reported as a partial result.
-2. Use the installed CLI or source checkout. `npx uiport@0.1.3` is the pinned form. When testing an unpublished version, use `node bin/cli.mjs` from its checkout.
+2. Use the installed CLI or source checkout. `npx uiport@0.1.4` is the pinned form. When testing an unpublished version, use `node bin/cli.mjs` from its checkout.
 3. If needed, install the matching browser with `uiport browser install`. No browser download is hidden inside capture.
 4. Check the selector first with `uiport capture --url "URL" --selector "SELECTOR" --dry-run`. It reports whether the selector resolves to one visible element and writes nothing.
 5. Run `uiport capture --url "URL" --selector "SELECTOR" --out "NEW_DIRECTORY" --json`. The default locale is pt-BR. Match locale/color scheme/viewports to the requested source. Never overwrite an existing nonempty directory.
@@ -31,6 +31,11 @@ The error document carries a `code` and a `hint`.
 | `SELECTOR_AMBIGUOUS` | Narrow the selector, or capture the whole page with `--selector body`. |
 | `TIMEOUT` | Raise `--timeout` or reduce `--viewports`. |
 | `CANCELLED` | The run was interrupted. |
+| `SOURCE_UNREACHABLE` | The page could not be reached: check the address and that the service is up. |
+| `ARTIFACT_MISSING` | The directory has no exported section: capture it first. |
+| `ARTIFACT_DAMAGED` | The export has no metadata or no extraction root: capture it again. |
+| `COMPARISON_TOO_LARGE` | The section is above 20 megapixels: compare a narrower section. |
+| `INTERNAL` | An unexpected failure: read the message, and report it with the version. |
 
 ## What each limitation asks for
 
@@ -39,6 +44,10 @@ The error document carries a `code` and a `hint`.
 | `SOURCE_RUNTIME_UNVERIFIED` | Test the interactions before delivering. |
 | `SOURCE_RUNTIME_OMITTED` | The behavior of the section is not reproduced. |
 | `RESOURCE_UNAVAILABLE` | A resource was not downloaded: check it in the output. |
+| `INVALID_RESOURCE_URL` | A resource address could not be resolved: check it in the output. |
+| `STYLESHEET_UNAVAILABLE` | A stylesheet could not be read: the section may be missing styles. |
+| `SOURCE_REQUEST_FAILED` | A request of the source failed: check whether the section depends on it. |
+| `SOURCE_SCRIPT_ERROR` | The source raised a JavaScript error: the section may be incomplete. |
 | `SRCSET_INVALID` | A descriptor list was not parsed: check which image the browser picks. |
 | `SCROLL_LIMIT` | The lazy loading was cut short: raise `--max-scroll-steps`. |
 | `RESPONSIVE_DOM_CHANGED` | The structure changes across viewports; the first viewport was exported. |
