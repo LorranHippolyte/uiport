@@ -4,6 +4,17 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.4] — 2026-11-29
+
+### Changed
+- The browser moves from Chromium 151 to Chromium 159, through the newer version of Playwright. The exported section is the same; a shorthand property may be written in another order by the browser.
+- The visual comparison uses the OKLab distance of the newer pixelmatch, which replaces the previous YIQ measure. The counted pixels of a real screenshot with text differ by about one percent, and the outcome of a comparison does not change.
+- The type check runs on the native TypeScript 7 compiler, and the options of a command now have a declared shape.
+
+### Fixed
+- The publication job reads the section of the changelog that belongs to the tag. The tag carries a leading "v" and the section does not, so the job stopped after the package had been published.
+- The dependencies are pinned to the exact versions again. Two installations had left six of them with a range, which lets an install resolve to a version nobody verified.
+
 ## [0.1.3] — 2026-11-28
 
 ### Added
