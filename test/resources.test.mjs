@@ -22,7 +22,7 @@ async function setup(t, handler, overrides = {}) {
     await fs.rm(directory, { recursive: true, force: true });
   });
   const url = `http://127.0.0.1:${server.address().port}`;
-  const options = optionsFor("capture", {
+  const options = await optionsFor("capture", {
     url,
     selector: "#hero",
     out: directory,

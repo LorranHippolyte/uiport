@@ -70,7 +70,12 @@ export async function validate(options) {
         serviceWorkers: "block",
       };
       // Separate contexts ensure the exported page cannot inherit source cookies/storage.
-      const sourceContext = await browser.newContext(settings);
+      // The session is used on the source only: the exported page must open
+      // without it, exactly as a reader would receive it.
+      const sourceContext = await browser.newContext({
+        ...settings,
+        ...(options.storageState ? { storageState: options.storageState } : {}),
+      });
       const localContext = await browser.newContext(settings);
       try {
         const source = await sourceContext.newPage();

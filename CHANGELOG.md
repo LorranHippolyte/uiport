@@ -4,7 +4,10 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.5] — 2026-11-29
+
 ### Added
+- `capture` and `validate` accept `--storage-state FILE`, the session state file the browser itself produces, so a section that sits behind a login can be captured. The file belongs to the user: it is read, used on the source page only, never copied into the output, and its path is not written anywhere. The export opens without it.
 - `docs/analysis.md` records the engineering review: what was examined, what was found, what was measured, what the independent reviews found, and what was deliberately left alone.
 
 ### Changed

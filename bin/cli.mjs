@@ -32,6 +32,7 @@ Capture / validate / diff:
   --json                     One JSON result on stdout; progress on stderr
 Capture / validate:
   --max-scroll-steps 80       Bounded lazy-loading scroll (1–1000)
+  --storage-state FILE        Session state you prepared; used on the source only
 Capture:
   --omit-scripts             Omit source scripts and inline event handlers
   --dry-run                  Check the selector against the page and stop
@@ -110,7 +111,7 @@ try {
         );
       process.exitCode = Number(code);
     } else {
-      const options = optionsFor(command, args);
+      const options = await optionsFor(command, args);
       // A capture or a validation writes exactly one JSON document to stdout.
       // The guard is installed before the command module is loaded, so that
       // anything printed while loading also goes to the diagnostics channel.

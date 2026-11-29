@@ -1,6 +1,6 @@
 # Launch kit — prepared, not posted
 
-The 0.1.4 release is published on npm and GitHub (2026-11-29). The announcement below has not been sent: sending community messages requires explicit maintainer authorization. Update the version and date here when a new release ships, and keep the script synchronized with the current README.
+The 0.1.5 release is published on npm and GitHub (2026-11-29). The announcement below has not been sent: sending community messages requires explicit maintainer authorization. Update the version and date here when a new release ships, and keep the script synchronized with the current README.
 
 ## Community post (Português)
 
@@ -11,7 +11,7 @@ A ideia nasceu de uma necessidade prática: começar a partir de uma implementa�
 O fluxo é: capturar → abrir localmente → comparar → adaptar. A ferramenta mostra limitações de captura e diferencia comparação visual de comportamento. Animações CSS e alguns casos de Web Animations são suportados; ela não promete recuperar qualquer runtime ou gerar uma aplicação React automaticamente.
 
 ```sh
-npx uiport@0.1.4 --help
+npx uiport@0.1.5 --help
 ```
 
 No repositório há dois exemplos autorais, documentação em português e inglês e uma skill para agentes. Código MIT, sem conta ou chave de IA.
