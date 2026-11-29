@@ -4,6 +4,9 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+- The support matrix states two boundaries the tool always had. The export is the DOM of the first viewport, so a section that changes the class of an element across viewports can bind a contextual property to the rule of another viewport; the validation reports the consequence. The redaction covers credentials, queries and fragments and keeps the path of a URL.
+
 ## [0.1.4] — 2026-11-29
 
 ### Changed
