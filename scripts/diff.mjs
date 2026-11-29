@@ -17,36 +17,75 @@ import {
   ROOT_ATTR,
   ROOT_VALUE,
 } from "./contract.mjs";
-
-async function readMetadata(directory) {
-  try {
-    const html = await fs.readFile(path.join(directory, "index.html"), "utf8");
-    const match = html.match(
-      new RegExp(
-        `<script type="application/json" id="${METADATA_ID}">([\\s\\S]*?)</script>`,
-      ),
-    );
-    if (!match) return null;
-    return JSON.parse(match[1]);
-  } catch {
-    return null;
-  }
-}
+import { UiportError } from "./errors.mjs";
 
 const rootSelector = `[${ROOT_ATTR}="${ROOT_VALUE}"]`;
 const legacyRootSelector = `[${LEGACY_ROOT_ATTR}="${ROOT_VALUE}"]`;
+const SCREENSHOT_PIXEL_LIMIT = 20_000_000;
+
+/** Reads the metadata of an exported section, refusing a damaged artifact. */
+async function readMetadata(directory) {
+  const file = path.join(directory, "index.html");
+  let html;
+  try {
+    html = await fs.readFile(file, "utf8");
+  } catch (error) {
+    throw new UiportError(
+      "ARTIFACT_MISSING",
+      `The directory has no exported section: ${file}`,
+      { cause: error },
+    );
+  }
+  const match = html.match(
+    new RegExp(
+      `<script type="application/json" id="${METADATA_ID}">([\\s\\S]*?)</script>`,
+    ),
+  );
+  if (!match)
+    throw new UiportError(
+      "ARTIFACT_DAMAGED",
+      `The exported section has no UIport metadata: ${file}`,
+    );
+  try {
+    return JSON.parse(match[1]);
+  } catch {
+    throw new UiportError(
+      "ARTIFACT_DAMAGED",
+      `The metadata of the exported section is not valid JSON: ${file}`,
+    );
+  }
+}
+
+/** The multiset difference of two limitation lists, by code and message. */
+function difference(left, right) {
+  const counts = new Map();
+  for (const entry of right) {
+    const key = `${entry.code}|${entry.message}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const missing = [];
+  for (const entry of left) {
+    const key = `${entry.code}|${entry.message}`;
+    const remaining = counts.get(key) || 0;
+    if (remaining > 0) counts.set(key, remaining - 1);
+    else missing.push(entry);
+  }
+  return missing;
+}
 
 /** Compares two exported sections: the pixels they render and what they report. */
 export async function diff(options) {
   const before = path.resolve(options.before);
   const after = path.resolve(options.after);
-  for (const directory of [before, after])
-    await fs.access(path.join(directory, "index.html"));
+  // The metadata is read first: a damaged artifact is reported before a browser
+  // is started, and it is never read as an artifact without limitations.
+  const beforeMetadata = await readMetadata(before);
+  const afterMetadata = await readMetadata(after);
   const life = lifecycle(options.timeoutMs);
   try {
     const beforeServer = await startStaticServer(before);
-    const afterServer = await startStaticServer(after);
     life.add(beforeServer.close);
+    const afterServer = await startStaticServer(after);
     life.add(afterServer.close);
     const { browser, selected } = await launchChromium(chromium, life);
     const results = [];
@@ -74,17 +113,31 @@ export async function diff(options) {
               : legacyRootSelector,
           );
           if ((await root.count()) !== 1)
-            throw new Error(
+            throw new UiportError(
+              "ARTIFACT_DAMAGED",
               "An exported section is missing its extraction root",
             );
-          shots.push(await root.screenshot({ animations: "disabled" }));
+          // The size is checked before the screenshot, so an oversized section
+          // is refused instead of being rendered and decoded first.
+          const box = await root.boundingBox();
+          if (box && box.width * box.height > SCREENSHOT_PIXEL_LIMIT)
+            throw new UiportError(
+              "COMPARISON_TOO_LARGE",
+              "The section exceeds the 20 megapixel comparison limit",
+            );
+          shots.push(
+            await root.screenshot({ animations: "disabled", caret: "hide" }),
+          );
         }
         const left = PNG.sync.read(shots[0]);
         const right = PNG.sync.read(shots[1]);
         const width = Math.max(left.width, right.width);
         const height = Math.max(left.height, right.height);
-        if (width * height > 20_000_000)
-          throw new Error("Comparison exceeds screenshot limit");
+        if (width * height > SCREENSHOT_PIXEL_LIMIT)
+          throw new UiportError(
+            "COMPARISON_TOO_LARGE",
+            "The comparison exceeds the 20 megapixel limit",
+          );
         const sameSize =
           left.width === right.width && left.height === right.height;
         const buffer = (source) => {
@@ -114,27 +167,28 @@ export async function diff(options) {
           identical: ratio === 0,
           differentPixels,
           differenceRatio: ratio,
-          dimensionsMatch:
-            left.width === right.width && left.height === right.height,
+          dimensionsMatch: sameSize,
+          heightDifference: Math.abs(left.height - right.height),
         });
       } finally {
         await context.close();
       }
     }
-    const beforeMetadata = await readMetadata(before);
-    const afterMetadata = await readMetadata(after);
-    const codes = (metadata) =>
-      (metadata?.limitations || []).map((entry) => entry.code).sort();
-    const added = codes(afterMetadata).filter(
-      (code) => !codes(beforeMetadata).includes(code),
+    const added = difference(
+      afterMetadata.limitations || [],
+      beforeMetadata.limitations || [],
     );
-    const removed = codes(beforeMetadata).filter(
-      (code) => !codes(afterMetadata).includes(code),
+    const removed = difference(
+      beforeMetadata.limitations || [],
+      afterMetadata.limitations || [],
     );
     const changed = results.some((entry) => !entry.identical);
+    const limitationsDiffer = added.length > 0 || removed.length > 0;
     return {
       command: "diff",
-      status: changed || added.length ? "partial" : "complete",
+      // Any difference leaves the result partial: a lost limitation is as
+      // relevant as a new one.
+      status: changed || limitationsDiffer ? "partial" : "complete",
       before,
       after,
       browser: { selected, version: browser.version() },

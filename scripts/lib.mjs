@@ -110,6 +110,12 @@ export async function inspectOutput(directory) {
 export async function stageOutput(directory) {
   const { destination, existing } = await inspectOutput(directory);
   await fs.mkdir(path.dirname(destination), { recursive: true });
+  // The staging directory is created private by mkdtemp. The published
+  // directory keeps the mode a plain mkdir would have given it, so that the
+  // export can be read by the user's web server or by another account.
+  const permission = existing
+    ? (await fs.stat(destination)).mode & 0o777
+    : 0o777 & ~process.umask();
   const temporary = await fs.mkdtemp(
     path.join(path.dirname(destination), ".uiport-"),
   );
@@ -119,12 +125,15 @@ export async function stageOutput(directory) {
     async commit() {
       // Recheck immediately before moving. The directory is published with a
       // single rename, so a reader never observes it half written.
+      await fs.chmod(temporary, permission);
       if (existing) await fs.rmdir(destination); // only succeeds when still empty
       try {
         await fs.rename(temporary, destination);
       } catch (error) {
         if (existing)
-          await fs.mkdir(destination, { recursive: true }).catch(() => {});
+          await fs
+            .mkdir(destination, { recursive: true, mode: permission })
+            .catch(() => {});
         throw error;
       }
       committed = true;
@@ -132,7 +141,7 @@ export async function stageOutput(directory) {
     async cleanup() {
       await fs.rm(temporary, { recursive: true, force: true });
       if (existing && !committed)
-        await fs.mkdir(destination, { recursive: true });
+        await fs.mkdir(destination, { recursive: true }).catch(() => {});
     },
   };
 }
