@@ -4,7 +4,7 @@
 
 O UIport captura uma seção renderizada como HTML editável, CSS original e assets locais. Inspecione a implementação, compare com a origem e use como base para continuar seu projeto. Executa localmente, pelo terminal ou pelo seu agente de código, sem conta, chave de IA ou serviço hospedado.
 
-[English](README.md) · [Matriz de suporte](docs/support.md) · [Contribuição](CONTRIBUTING.md)
+[English](README.md) · [Matriz de suporte](docs/support.md) · [Revisão de engenharia](docs/analysis.md) · [Contribuição](CONTRIBUTING.md)
 
 ![Seção responsiva autoral criada para o UIport](docs/demo.png)
 
@@ -86,6 +86,8 @@ Sem `--json` o resultado é um resumo legível no stdout; com `--json` é um ún
 A comparação visual desativa animações, aceita por padrão 2% de diferença de pixels e até 5 px de diferença de altura. Ela não comprova cliques, hover, efeitos de scroll ou estado de framework. Requisições externas da saída são bloqueadas por padrão, inclusive outra porta de localhost. `--allow-external` permite essas requisições e desativa esse teste de funcionamento sem rede externa. O `validate` também reconhece o marcador de extrações do protótipo sem reescrever a pasta; novas extrações usam os marcadores UIport. Consulte os casos suportados em [docs/support.md](docs/support.md).
 
 Compatibilidade com o protótipo e mudanças intencionais de comandos/limites: [notas de migração](docs/migration.md).
+
+O que a revisão de engenharia encontrou, o que mudou, o que foi medido e o que foi deixado de fora de propósito: [revisão de engenharia](docs/analysis.md).
 
 ## Usar com agentes e contribuir
 
