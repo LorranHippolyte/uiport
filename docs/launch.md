@@ -4,6 +4,14 @@ The 0.1.5 release is published on npm and GitHub (2026-11-29). The announcement 
 
 ## Community post (Português)
 
+**Imagem:** `docs/launch-0.1.5.png` (2400×1350, 2x) ou `docs/launch-0.1.5-1x.png` (1200×675). Anexar pela interface: o MCP não sobe imagem. O HTML que gera a peça está em `tools/launch-card.html`.
+
+**Convenção da comunidade:** título em negrito na primeira linha do corpo, sem campo `title`.
+
+---
+
+**UIport: traga uma seção de qualquer página para o seu projeto, como HTML e CSS editáveis**
+
 Pessoal, criei o **UIport**, uma ferramenta open source para levar uma seção de uma página web ao seu projeto como HTML, CSS e assets editáveis.
 
 A ideia nasceu de uma necessidade prática: começar a partir de uma implementação real, inspecionar os detalhes e continuar o desenvolvimento com nosso agente de código.
@@ -23,10 +31,15 @@ npx uiport@0.1.5 --help
 No repositório há dois exemplos autorais, documentação em português e inglês e uma skill para agentes. Código MIT, sem conta ou chave de IA.
 
 GitHub: https://github.com/LorranHippolyte/uiport
+npm: https://www.npmjs.com/package/uiport
 
 Criado e mantido por mim, Lorran Hippolyte, com desenvolvimento e manutenção da LuminaSoft. Compartilhado com a comunidade AI Coders Academy.
 
 Se testar, conte qual caso ajudou você e onde encontrou limitações. Fixtures pequenas, melhorias na documentação e PRs são muito bem-vindos.
+
+---
+
+Espaços onde o Lorran **não** pode postar: `review-de-ferramentas` (Radar AI) e `avisos`.
 
 ## Demonstration script (60–90 seconds)
 

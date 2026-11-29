@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 1200px; height: 675px; overflow: hidden;
+    background: #15220d; color: #eef0e6;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column;
+    padding: 44px 56px 34px;
+    position: relative;
+  }
+  body::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 78% 34%, rgba(214,255,158,0.10), transparent 46%);
+  }
+  header {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding-bottom: 18px; border-bottom: 1px solid #3b443b;
+  }
+  .mark { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; }
+  .mark span { color: #d6ff9e; }
+  .tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: #b7c2b5;
+  }
+  main { flex: 1; display: flex; align-items: center; gap: 56px; padding: 26px 0 20px; }
+  .copy { width: 560px; }
+  .label {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+    color: #d6ff9e; margin-bottom: 22px;
+  }
+  h1 {
+    font-size: 66px; line-height: 1.02; letter-spacing: -0.035em;
+    font-weight: 700; color: #eef0e6;
+  }
+  h1 em { font-style: normal; color: #bded7b; display: block; }
+  .lead {
+    margin-top: 24px; font-size: 17px; line-height: 1.5; color: #b7c2b5;
+    max-width: 480px;
+  }
+  .lead b { color: #eef0e6; font-weight: 600; }
+  .chips { display: flex; gap: 8px; margin-top: 26px; flex-wrap: wrap; }
+  .chip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: #b7c2b5; border: 1px solid #3b443b; border-radius: 999px;
+    padding: 7px 13px;
+  }
+  .stage { flex: 1; display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+  .window {
+    background: #1c271e; border: 1px solid #3b443b; border-radius: 12px;
+    padding: 12px; box-shadow: 0 22px 50px rgba(0,0,0,0.38);
+  }
+  .bar { display: flex; gap: 6px; align-items: center; margin-bottom: 11px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4a5649; }
+  .dot.on { background: #bded7b; }
+  .url {
+    flex: 1; margin-left: 8px; height: 18px; border-radius: 5px;
+    background: #15220d; border: 1px solid #3b443b;
+    font-family: ui-monospace, Menlo, monospace; font-size: 9.5px;
+    color: #6f7d6c; display: flex; align-items: center; padding: 0 8px;
+    letter-spacing: 0.04em;
+  }
+  .preview {
+    border-radius: 7px; background: linear-gradient(145deg, #22301f, #1a2517);
+    border: 1px solid #33402f; padding: 14px 16px; display: grid; gap: 9px;
+  }
+  .preview .kicker {
+    font-family: ui-monospace, Menlo, monospace; font-size: 8.5px;
+    letter-spacing: 0.2em; color: #8fa389; text-transform: uppercase;
+  }
+  .preview .title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .preview .title i { font-style: normal; color: #bded7b; }
+  .preview .line { height: 6px; border-radius: 3px; background: #33402f; }
+  .preview .line.s { width: 62%; }
+  .preview .cta {
+    margin-top: 3px; width: 96px; height: 22px; border-radius: 5px;
+    background: #bded7b; display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 700; color: #15220d; letter-spacing: 0.02em;
+  }
+  .arrow { display: flex; align-items: center; gap: 10px; padding-left: 6px; }
+  .arrow .rule { flex: 1; height: 1px; background: #3b443b; }
+  .arrow .step {
+    font-family: ui-monospace, Menlo, monospace; font-size: 10px;
+    letter-spacing: 0.16em; color: #d6ff9e; text-transform: uppercase;
+  }
+  .files {
+    background: #1c271e; border: 1px solid #3b443b; border-radius: 12px;
+    padding: 13px 15px; box-shadow: 0 22px 50px rgba(0,0,0,0.38);
+  }
+  .files .row {
+    display: flex; align-items: center; gap: 9px; justify-content: flex-start;
+    font-family: ui-monospace, Menlo, monospace; font-size: 11.5px;
+    color: #b7c2b5; padding: 4px 0;
+  }
+  .files .row b { color: #eef0e6; font-weight: 600; }
+  .files .row.child { padding-left: 16px; }
+  .files .row .meta { margin-left: auto; color: #6f7d6c; font-size: 10px; }
+  .files .glyph { color: #bded7b; font-size: 11px; width: 13px; margin: 0; flex: none; }
+  footer {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding-top: 16px; border-top: 1px solid #3b443b;
+    font-family: ui-monospace, Menlo, monospace; font-size: 11px;
+    letter-spacing: 0.11em; text-transform: uppercase; color: #8fa389;
+  }
+  footer .cmd { color: #d6ff9e; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="mark">UIport <span>&#8599;</span></div>
+    <div class="tag">open source &middot; v0.1.5</div>
+  </header>
+
+  <main>
+    <div class="copy">
+      <div class="label">from browser to your project</div>
+      <h1>Start from a real section.<em>Keep it editable.</em></h1>
+      <p class="lead">
+        Capture one rendered section as <b>HTML, CSS and local assets</b>.
+        Opens offline, edits like source. Behind a login counts too &mdash;
+        the session stays yours.
+      </p>
+      <div class="chips">
+        <div class="chip">html + css + assets</div>
+        <div class="chip">mit</div>
+        <div class="chip">no account</div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="window">
+        <div class="bar">
+          <div class="dot on"></div><div class="dot"></div><div class="dot"></div>
+          <div class="url">your-site.example/#hero</div>
+        </div>
+        <div class="preview">
+          <div class="kicker">an original open source example</div>
+          <div class="title">Make the next one<i> yours.</i></div>
+          <div class="line"></div>
+          <div class="line s"></div>
+          <div class="cta">Explore</div>
+        </div>
+      </div>
+      <div class="arrow">
+        <div class="rule"></div>
+        <div class="step">capture</div>
+      </div>
+      <div class="files">
+        <div class="row"><span class="glyph">&#9654;</span><b>my-section/</b></div>
+        <div class="row child"><span class="glyph">&middot;</span>index.html<span class="meta">editable</span></div>
+        <div class="row child"><span class="glyph">&middot;</span>assets/<span class="meta">local</span></div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="cmd">npx uiport@0.1.5</div>
+    <div>local files. your workflow.</div>
+  </footer>
+</body>
+</html>
