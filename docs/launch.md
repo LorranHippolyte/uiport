@@ -1,6 +1,6 @@
-# Launch kit — prepared, not posted
+# Launch kit — posted
 
-The 0.1.5 release is published on npm and GitHub (2026-11-29). The announcement below has not been sent: sending community messages requires explicit maintainer authorization. Update the version and date here when a new release ships, and keep the script synchronized with the current README.
+The 0.1.5 release is published on npm and GitHub (2026-11-29), and the announcement was published in the AI Coders Academy community on the same day, by the maintainer. Update the version and date here when a new release ships, and keep the copy synchronized with the current README.
 
 ## Community post (Português)
 
