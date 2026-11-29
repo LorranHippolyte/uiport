@@ -28,6 +28,7 @@ import {
   redactedUrl,
   scrollForLazyContent,
   serializeAttributes,
+  navigationError,
   waitForPageStable,
 } from "./lib.mjs";
 
@@ -49,10 +50,21 @@ async function dryRun(options) {
       timeout: Math.min(60000, options.timeoutMs),
     });
     await waitForPageStable(page, options.settleMs);
+    // The check scrolls like the capture does, so a section that only appears
+    // after the page scrolls is found by both.
+    await scrollForLazyContent(page, options.maxScrollSteps);
+    await waitForPageStable(page, options.settleMs);
     const root = page.locator(options.selector);
     const matches = await root.count();
-    const visible =
-      matches === 1 ? await root.isVisible().catch(() => false) : false;
+    // The visibility is measured the same way the capture measures it, so the
+    // check does not promise a result the capture would not give.
+    const rendered =
+      matches === 1
+        ? await root.evaluate(measureRoot).catch(() => ({
+            hidden: true,
+            visible: false,
+          }))
+        : { hidden: false, visible: false };
     const version = browser.version();
     await close();
     if (matches !== 1)
@@ -62,13 +74,18 @@ async function dryRun(options) {
       );
     return {
       command: "capture",
-      status: "complete",
+      // A root that does not render would make the capture partial.
+      status: rendered.visible ? "complete" : "partial",
       dryRun: true,
       selector: options.selector,
       matches,
-      visible,
+      visible: rendered.visible,
       browser: { selected, version },
     };
+  } catch (error) {
+    // A cancellation is reported with its own code, even when the browser
+    // rejected the pending operation first.
+    throw life.failure() || error;
   } finally {
     await life.close();
   }
@@ -126,10 +143,14 @@ export async function capture(options) {
       life.check();
       log(`Capturing ${viewport.name}…`);
       await page.setViewportSize(viewport);
-      await page.goto(sourceUrl, {
-        waitUntil: "domcontentloaded",
-        timeout: Math.min(60000, options.timeoutMs),
-      });
+      await page
+        .goto(sourceUrl, {
+          waitUntil: "domcontentloaded",
+          timeout: Math.min(60000, options.timeoutMs),
+        })
+        .catch((error) => {
+          throw life.failure() || navigationError(error, sourceUrl);
+        });
       await waitForPageStable(page, settleMs);
       if (await scrollForLazyContent(page, options.maxScrollSteps))
         limitation(
@@ -435,6 +456,10 @@ ${serialize(fragment)}
       behavior: BEHAVIOR,
       limitations,
     };
+  } catch (error) {
+    // A cancellation is reported with its own code, even when the browser
+    // rejected the pending operation first.
+    throw life.failure() || error;
   } finally {
     await life.close();
     await stage?.cleanup();

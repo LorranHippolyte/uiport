@@ -217,12 +217,18 @@ export function optionsFor(command, args) {
     port: numeric(args.port, "port", 4173, 0, 65535),
   };
   if (!["light", "dark"].includes(options.colorScheme))
-    throw new Error("--color-scheme must be light or dark");
+    throw new UiportError(
+      "USAGE_INVALID",
+      "--color-scheme must be light or dark",
+    );
   if (
     !Number.isInteger(options.port) ||
     !Number.isInteger(options.maxScrollSteps)
   )
-    throw new Error("--port and --max-scroll-steps must be integers");
+    throw new UiportError(
+      "USAGE_INVALID",
+      "--port and --max-scroll-steps must be integers",
+    );
   if (command === "capture" || command === "validate") {
     options.sourceUrl = httpUrl(required(args, "url"));
     options.selector = required(args, "selector");

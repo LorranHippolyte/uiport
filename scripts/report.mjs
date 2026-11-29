@@ -71,15 +71,28 @@ export function report(result) {
         ? `UIport: validation failed in ${failed.length} of ${result.results.length} viewports`
         : `UIport: validation passed in ${result.results.length} viewports`,
     );
+    // The limitations of the exported section are collected from every
+    // viewport, because they belong to the artifact and not to one of them.
+    const collected = new Map();
+    for (const entry of result.results)
+      for (const item of entry.captureLimitations || [])
+        collected.set(`${item.code}|${item.message}`, item);
     for (const entry of failed) {
       const visual = entry.visual || {};
-      lines.push(
-        `  ! ${entry.viewport} — ${(visual.differenceRatio * 100).toFixed(1)}% of the pixels differ (limit ${(visual.maximumDifferenceRatio * 100).toFixed(0)}%)`,
-      );
+      // The pixels are only the reason when the pixels are the reason.
+      if (visual.pass === false)
+        lines.push(
+          `  ! ${entry.viewport} — ${(visual.differenceRatio * 100).toFixed(1)}% of the pixels differ (limit ${(visual.maximumDifferenceRatio * 100).toFixed(0)}%)`,
+        );
+      if (entry.network && entry.network.pass === false)
+        lines.push(
+          `  ! ${entry.viewport} — the exported page made a request it could not satisfy`,
+        );
       for (const error of entry.errors || []) lines.push(`    ${error}`);
       for (const url of entry.network?.failedRequests || [])
         lines.push(`    failed request: ${url}`);
     }
+    lines.push(...limitations([...collected.values()]));
     lines.push(...limitations(result.limitations));
     lines.push("  behavior: not tested; inspect the interactions yourself");
   } else if (result.command === "diff") {
@@ -110,8 +123,6 @@ export function report(result) {
       `  ${result.elements ?? "?"} elements · ${result.assets ?? 0} asset${result.assets === 1 ? "" : "s"}`,
     );
     lines.push(...limitations(result.limitations));
-  } else if (result.command === "browser") {
-    lines.push("UIport: Chromium installation complete. Ready to capture.");
   }
   return lines.join("\n");
 }

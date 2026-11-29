@@ -68,7 +68,7 @@ try {
       console.log(args.json ? JSON.stringify({ version }) : version);
     else if (command === "browser") {
       if (argv[1] !== "install")
-        throw new Error("Usage: uiport browser install");
+        throw new UiportError("USAGE_INVALID", "Usage: uiport browser install");
       const child = spawn(
         process.execPath,
         [
@@ -114,7 +114,8 @@ try {
       // A capture or a validation writes exactly one JSON document to stdout.
       // The guard is installed before the command module is loaded, so that
       // anything printed while loading also goes to the diagnostics channel.
-      const guarded = command === "capture" || command === "validate";
+      const guarded =
+        command === "capture" || command === "validate" || command === "diff";
       const restore = guarded ? guardStdout() : () => {};
       let result;
       try {

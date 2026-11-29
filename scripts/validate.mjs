@@ -18,6 +18,7 @@ import {
   redactedUrl,
   scrollForLazyContent,
   startStaticServer,
+  navigationError,
   waitForPageStable,
 } from "./lib.mjs";
 // Copy a decoded PNG into a buffer of the comparison size, padding the rows
@@ -40,7 +41,16 @@ function copy(source, destination, width) {
 }
 
 export async function validate(options) {
-  await fs.access(path.join(options.directory, "index.html"));
+  const index = path.join(options.directory, "index.html");
+  try {
+    await fs.access(index);
+  } catch (error) {
+    throw new UiportError(
+      "ARTIFACT_MISSING",
+      `The directory has no exported section: ${index}`,
+      { cause: error },
+    );
+  }
   const life = lifecycle(options.timeoutMs);
   const results = [];
   try {
@@ -65,10 +75,14 @@ export async function validate(options) {
       try {
         const source = await sourceContext.newPage();
         source.setDefaultTimeout(10000);
-        await source.goto(options.sourceUrl, {
-          waitUntil: "domcontentloaded",
-          timeout: Math.min(options.timeoutMs, 60000),
-        });
+        await source
+          .goto(options.sourceUrl, {
+            waitUntil: "domcontentloaded",
+            timeout: Math.min(options.timeoutMs, 60000),
+          })
+          .catch((error) => {
+            throw life.failure() || navigationError(error, options.sourceUrl);
+          });
         await waitForPageStable(source, options.settleMs);
         const scrollLimited = await scrollForLazyContent(
           source,
@@ -235,6 +249,10 @@ export async function validate(options) {
       behavior: BEHAVIOR,
       results,
     };
+  } catch (error) {
+    // A cancellation is reported with its own code, even when the browser
+    // rejected the pending operation first.
+    throw life.failure() || error;
   } finally {
     await life.close();
   }

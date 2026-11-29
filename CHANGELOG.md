@@ -12,6 +12,16 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 - The type check runs on the native TypeScript 7 compiler, and the options of a command now have a declared shape.
 
 ### Fixed
+- The published directory keeps a readable mode. It inherited the private mode of the staging folder, so a web server or another account could not read the export.
+- The comparison of two exports refuses a damaged artifact instead of reading its missing metadata as an artifact without limitations, compares the limitations by code and message, and reports a difference in either direction.
+- The measurement of the selected root walks the whole subtree and reads the text a root holds, so a root that renders through them is no longer reported as displaying nothing.
+- The failures of the comparison carry their own codes, the section is measured before it is rendered, and the two preview servers are closed as soon as they start.
+- A run that is interrupted or that runs out of time reports `TIMEOUT` or `CANCELLED`, even when the browser rejected the pending operation first. Before, the most common timeout arrived as an internal failure.
+- A page that cannot be reached reports `SOURCE_UNREACHABLE`, with the address it could not reach and without its query or fragment.
+- The check of a selector without a capture scrolls the page like the capture does, measures the visibility the same way, and reports the result the capture would give.
+- The readable result of a validation names the reason of the failure — the pixels, the network or the errors of the page — and lists the limitations of the exported section.
+- The inspection refuses a directory that is not an exported section, instead of reading it as one without limitations.
+- The errors of use carry their own code: an unknown color scheme, a fractional scroll step, a browser command without its argument and a missing browser executable.
 - The publication job reads the section of the changelog that belongs to the tag. The tag carries a leading "v" and the section does not, so the job stopped after the package had been published.
 - The dependencies are pinned to the exact versions again. Two installations had left six of them with a range, which lets an install resolve to a version nobody verified.
 

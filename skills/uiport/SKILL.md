@@ -31,6 +31,11 @@ The error document carries a `code` and a `hint`.
 | `SELECTOR_AMBIGUOUS` | Narrow the selector, or capture the whole page with `--selector body`. |
 | `TIMEOUT` | Raise `--timeout` or reduce `--viewports`. |
 | `CANCELLED` | The run was interrupted. |
+| `SOURCE_UNREACHABLE` | The page could not be reached: check the address and that the service is up. |
+| `ARTIFACT_MISSING` | The directory has no exported section: capture it first. |
+| `ARTIFACT_DAMAGED` | The export has no metadata or no extraction root: capture it again. |
+| `COMPARISON_TOO_LARGE` | The section is above 20 megapixels: compare a narrower section. |
+| `INTERNAL` | An unexpected failure: read the message, and report it with the version. |
 
 ## What each limitation asks for
 
@@ -39,6 +44,10 @@ The error document carries a `code` and a `hint`.
 | `SOURCE_RUNTIME_UNVERIFIED` | Test the interactions before delivering. |
 | `SOURCE_RUNTIME_OMITTED` | The behavior of the section is not reproduced. |
 | `RESOURCE_UNAVAILABLE` | A resource was not downloaded: check it in the output. |
+| `INVALID_RESOURCE_URL` | A resource address could not be resolved: check it in the output. |
+| `STYLESHEET_UNAVAILABLE` | A stylesheet could not be read: the section may be missing styles. |
+| `SOURCE_REQUEST_FAILED` | A request of the source failed: check whether the section depends on it. |
+| `SOURCE_SCRIPT_ERROR` | The source raised a JavaScript error: the section may be incomplete. |
 | `SRCSET_INVALID` | A descriptor list was not parsed: check which image the browser picks. |
 | `SCROLL_LIMIT` | The lazy loading was cut short: raise `--max-scroll-steps`. |
 | `RESPONSIVE_DOM_CHANGED` | The structure changes across viewports; the first viewport was exported. |

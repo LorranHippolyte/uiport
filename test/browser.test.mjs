@@ -84,7 +84,16 @@ test(
       ]);
       assert.equal(run.code, 1, run.stdout + run.stderr);
       assert.doesNotMatch(run.stdout + run.stderr, /DUMMY_|token=|Call log:/);
-      assert.match(json ? result(run).error.message : run.stderr, /page.goto/);
+      // The navigation failure carries its own code, and the message says
+      // which address could not be reached without its query or fragment.
+      assert.equal(
+        json ? result(run).error.code : "SOURCE_UNREACHABLE",
+        "SOURCE_UNREACHABLE",
+      );
+      assert.match(
+        json ? result(run).error.message : run.stderr,
+        /could not be reached/,
+      );
     }
   },
 );

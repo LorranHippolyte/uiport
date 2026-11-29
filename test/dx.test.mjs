@@ -245,6 +245,42 @@ test(
 );
 
 test(
+  "the agent skill tells what to do with every code the runtime emits",
+  { timeout: 20000 },
+  async () => {
+    const skill = await fs.readFile(
+      path.join(import.meta.dirname, "..", "skills", "uiport", "SKILL.md"),
+      "utf8",
+    );
+    const errors = await fs.readFile(
+      path.join(import.meta.dirname, "..", "scripts", "errors.mjs"),
+      "utf8",
+    );
+    const report = await fs.readFile(
+      path.join(import.meta.dirname, "..", "scripts", "report.mjs"),
+      "utf8",
+    );
+    const codes = (text, start) =>
+      [
+        ...text
+          .split(start)[1]
+          .split("\n};")[0]
+          .matchAll(/^\s*([A-Z_]+):/gm),
+      ].map((match) => match[1]);
+    for (const code of codes(errors, "CODES = {"))
+      assert.ok(
+        skill.includes(`\`${code}\``),
+        `the skill does not tell what to do with ${code}`,
+      );
+    for (const code of codes(report, "const LIMITATION_ACTION = {"))
+      assert.ok(
+        skill.includes(`\`${code}\``),
+        `the skill does not tell what to do with ${code}`,
+      );
+  },
+);
+
+test(
   "an error carries a code and a hint that tells what to do",
   { timeout: 20000 },
   async (t) => {
