@@ -78,7 +78,7 @@ Three reviewers, working separately from the author, examined the fidelity work,
 - The readable result of a validation attributed every failure to the pixels and hid the limitations of the exported section.
 - The tables of the agent skill covered seven of the ten codes the runtime emits.
 
-All of it is corrected and published in 0.1.4. The test suite went from fifteen tests to sixty-one.
+All of it is corrected and published in 0.1.4. The test suite went from fifteen tests to sixty-three.
 
 ## What was deliberately left alone
 
