@@ -98,6 +98,16 @@ Confira o seletor antes de capturar, sem escrever nada:
 node bin/cli.mjs capture --url "<URL>" --selector "<SELETOR>" --dry-run
 ```
 
+Se a seção estiver atrás de um login, passe o estado de sessão que o próprio navegador produz:
+
+```sh
+node bin/cli.mjs capture --url "<URL>" --selector "<SELETOR>" --out "./extractions/<site>--<secao>" --storage-state "<ARQUIVO>"
+```
+
+O arquivo é do usuário: a ferramenta o lê, usa apenas na página de origem e nunca o copia para a saída nem grava o caminho dele no artefato. A extração abre sem sessão, como abriria para quem a recebe. Use somente quando a sessão for do próprio usuário e ele tiver pedido a captura; nunca aponte para uma sessão de terceiro.
+
+Para experimentar sem escolher uma página, `node bin/cli.mjs examples` serve os dois exemplos autorais que acompanham o pacote.
+
 Leia o diagnóstico antes de entregar:
 
 - Capture com retorno **0**: artefato criado sem limitações conhecidas relatadas; não é prova de fidelidade universal.
@@ -123,6 +133,14 @@ node bin/cli.mjs validate --dir "./extractions/<site>--<secao>" --url "<URL>" --
 A comparação ocorre em memória, sem arquivos adicionais na entrega. Ela desativa animações para as screenshots, usa tolerâncias documentadas e relata comportamento como `not-tested`. Um retorno 0 comprova somente as verificações visuais/de rede nos estados observados; não elimina limitações da captura.
 
 O validador reconhece também a raiz de artefatos do protótipo sem modificar a pasta. As novas capturas usam os marcadores UIport.
+
+Depois de ajustar o `index.html` à mão, compare a versão editada com a captura original em vez de confiar no olho:
+
+```sh
+node bin/cli.mjs diff --before "./extractions/<site>--<secao>" --after "./extractions/<site>--<secao>-editada" --viewports "1440x900,375x812"
+```
+
+O `diff` relata os pixels que mudaram e as limitações que apareceram ou desapareceram entre os dois lados. Retorno 0 significa que são iguais; 2, que diferem; 1, falha. Ele recusa um artefato sem os metadados da captura em vez de tratá-lo como um export sem limitações.
 
 Abra a saída para inspeção manual:
 
