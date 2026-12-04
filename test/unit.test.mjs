@@ -14,6 +14,7 @@ import {
   startStaticServer,
   lifecycle,
   launchChromium,
+  safeErrorMessage,
 } from "../scripts/lib.mjs";
 import { guardStdout } from "../scripts/stdout.mjs";
 
@@ -209,6 +210,100 @@ test("pre-js and evidence-dir boundaries reject invalid or overlapping inputs", 
   });
   assert.equal(validDiff.pixelThreshold, 0.25);
   assert.equal(validDiff.evidenceDir, path.join(temp, "diff-evidence"));
+
+  await assert.rejects(
+    () =>
+      optionsFor("probe", { url: "http://localhost:4173/", selector: "   " }),
+    /must not be empty/,
+  );
+  await assert.rejects(
+    () => optionsFor("probe", { url: "not-a-valid-url" }),
+    /valid HTTP\(S\) URL/,
+  );
+  await assert.rejects(
+    () =>
+      optionsFor("validate", {
+        url: "http://localhost:4173/",
+        selector: "#hero",
+        dir: exportDir,
+        "pixel-threshold": "   ",
+      }),
+    /finite number/,
+  );
+  await assert.rejects(
+    () =>
+      optionsFor("capture", {
+        ...base,
+        "pre-js": "x".repeat(256 * 1024 + 1),
+      }),
+    /256 KiB/,
+  );
+  const subDir = path.join(temp, "pre-dir");
+  await fs.mkdir(subDir);
+  await assert.rejects(
+    () => optionsFor("capture", { ...base, "pre-js-file": subDir }),
+    /could not be read/,
+  );
+  const badUtf8 = path.join(temp, "bad-utf8.js");
+  await fs.writeFile(badUtf8, Buffer.from([0xff, 0xfe, 0xfd]));
+  await assert.rejects(
+    () => optionsFor("capture", { ...base, "pre-js-file": badUtf8 }),
+    /valid UTF-8/,
+  );
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    const locked = path.join(temp, "locked.js");
+    await fs.writeFile(locked, "void 0;");
+    await fs.chmod(locked, 0o000);
+    try {
+      const err = await optionsFor("capture", {
+        ...base,
+        "pre-js-file": locked,
+      }).catch((e) => e);
+      assert.equal(err.code, "USAGE_INVALID");
+      assert.doesNotMatch(err.message, /locked\.js/);
+    } finally {
+      await fs.chmod(locked, 0o600);
+    }
+  }
+  await fs.mkdir(exportDir, { recursive: true });
+  await fs.mkdir(afterDir, { recursive: true });
+  if (process.platform !== "win32") {
+    const symlinkExport = path.join(temp, "export-link");
+    await fs.symlink(exportDir, symlinkExport);
+    await assert.rejects(
+      () =>
+        optionsFor("validate", {
+          url: "http://localhost:4173/",
+          selector: "#hero",
+          dir: exportDir,
+          "evidence-dir": path.join(symlinkExport, "ev"),
+        }),
+      /must be separate/,
+    );
+  }
+  if (process.platform === "darwin" || process.platform === "win32") {
+    await assert.rejects(
+      () =>
+        optionsFor("diff", {
+          before: exportDir,
+          after: afterDir,
+          "evidence-dir": path.join(temp, "AFTER", "ev"),
+        }),
+      /must be separate/,
+    );
+  }
+});
+
+test("safeErrorMessage redacts HTTP(S)/WS/FTP credentials, queries and fragments including apostrophes", () => {
+  const msg = safeErrorMessage(
+    new Error(
+      "boom at https://app.example/cb#state='1'&access_token=SECRET and wss://user:pass@ws.example/live?token=XYZ and ftp://u:p@files.example/a?k=1",
+    ),
+  );
+  assert.equal(
+    msg,
+    "boom at https://app.example/cb and wss://ws.example/live and ftp://files.example/a",
+  );
 });
 
 test("staging preserves nonempty destinations and cleans failed temporary output", async (t) => {

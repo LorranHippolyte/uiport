@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import http from "node:http";
 import path from "node:path";
 import {
   captureArgs,
@@ -33,7 +34,10 @@ test(
       path.join(project, "test", "fixtures", "uiport-test.ttf"),
       path.join(sourceDir, "uiport-test.ttf"),
     );
-    await fs.writeFile(sourceDir + "/gsap.min.js", "window.gsap = {};");
+    await fs.writeFile(
+      path.join(sourceDir, "gsap.min.js"),
+      "window.gsap = {};",
+    );
     await fs.writeFile(
       path.join(sourceDir, "index.html"),
       `<!doctype html>
@@ -363,5 +367,389 @@ test(
     await assertPng(diffEv.after);
     await assertPng(diffEv.diff);
     await assertPng(diffEv.compare);
+  },
+);
+
+test(
+  "probe handles human output, selector errors, canvas target, storage-state, clobbered forms and control-char sanitization",
+  { timeout: 60000 },
+  async (t) => {
+    const temp = await fixture(t);
+    const html = `<!doctype html>
+<html>
+<head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body>
+  <iframe src="about:blank" style="width:400px;height:140px"></iframe>
+  <form id="checkout" style="width:420px;height:120px">
+    <input type="hidden" name="id" value="99">
+    <input type="hidden" name="tagName" value="fake">
+    <script>const SECRET_SCRIPT = "do-not-leak";</script>
+    <textarea>SECRET_TEXTAREA</textarea>
+    <div hidden>SECRET_HIDDEN</div>
+    <span data-testid="x\u001b[31m">Checkout\u001b[31m Form</span>
+  </form>
+  <section id="sec-a" style="width:300px;height:120px"><h2>Alpha</h2></section>
+  <section id="sec-b" style="width:300px;height:120px"><h2>Beta</h2></section>
+  <canvas id="c" width="200" height="80" style="width:200px;height:80px"></canvas>
+</body>
+</html>`;
+    const server = http.createServer((request, response) => {
+      if (request.headers.cookie?.includes("session=probeok")) {
+        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        response.end(html);
+      } else {
+        response.writeHead(401, { "content-type": "text/html; charset=utf-8" });
+        response.end("<p>unauthorized</p>");
+      }
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => server.close());
+    const url = `http://127.0.0.1:${server.address().port}`;
+    const state = path.join(temp, "probe-state.json");
+    await fs.writeFile(
+      state,
+      JSON.stringify({
+        cookies: [
+          {
+            name: "session",
+            value: "probeok",
+            domain: "127.0.0.1",
+            path: "/",
+            expires: -1,
+            httpOnly: false,
+            secure: false,
+            sameSite: "Lax",
+          },
+        ],
+        origins: [],
+      }),
+    );
+
+    const probedJson = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(probedJson.code, 0, probedJson.stdout + probedJson.stderr);
+    assert.doesNotMatch(
+      probedJson.stdout + probedJson.stderr,
+      /probeok|probe-state\.json/,
+    );
+    const data = result(probedJson);
+    assert.ok(!data.candidates.some((c) => c.tag === "iframe"));
+    const formCandidate = data.candidates.find((c) => c.id === "checkout");
+    assert.ok(formCandidate, probedJson.stdout);
+    assert.equal(formCandidate.selector, "#checkout");
+    assert.equal(formCandidate.label, "Checkout [31m Form");
+    assert.doesNotMatch(
+      formCandidate.label,
+      /SECRET_SCRIPT|SECRET_TEXTAREA|SECRET_HIDDEN/,
+    );
+    assert.ok(!probedJson.stdout.includes("\u001b"));
+
+    const probedHuman = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--selector",
+      "#sec-a",
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+    ]);
+    assert.equal(probedHuman.code, 0, probedHuman.stdout + probedHuman.stderr);
+    assert.match(probedHuman.stdout, /UIport: probed/);
+    assert.match(probedHuman.stdout, /selected #sec-a: .* visible/);
+    assert.match(probedHuman.stdout, /candidates:/);
+    assert.match(probedHuman.stdout, /fonts:/);
+    assert.match(probedHuman.stdout, /libraries:/);
+    assert.match(probedHuman.stdout, /canvases:/);
+    assert.match(probedHuman.stdout, /animations:/);
+
+    const canvasTarget = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--selector",
+      "#c",
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(
+      canvasTarget.code,
+      0,
+      canvasTarget.stdout + canvasTarget.stderr,
+    );
+    assert.equal(result(canvasTarget).canvases.length, 1);
+    assert.equal(result(canvasTarget).canvases[0].selector, "#c");
+
+    const ambiguous = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--selector",
+      "section",
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(ambiguous.code, 1);
+    assert.equal(result(ambiguous).error.code, "SELECTOR_AMBIGUOUS");
+
+    const invalidCss = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--selector",
+      ':has-text("Alpha")',
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(invalidCss.code, 1);
+    assert.equal(result(invalidCss).error.code, "USAGE_INVALID");
+  },
+);
+
+test(
+  "pre-js supports await, strict CSP, and non-serializable returns while redacting errors across probe/capture/validate",
+  { timeout: 60000 },
+  async (t) => {
+    const temp = await fixture(t);
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'self'; script-src 'none'",
+      });
+      res.end(
+        `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>#hero{display:none;width:240px;height:90px;background:#0a7}#hero.ready{display:block}</style><section id="hero">CSP ok</section>`,
+      );
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => server.close());
+    const url = `http://127.0.0.1:${server.address().port}`;
+    const goodCode =
+      "await Promise.resolve(); document.getElementById('hero').classList.add('ready'); return window;";
+
+    const dry = await cli([
+      "capture",
+      "--url",
+      url,
+      "--selector",
+      "#hero",
+      "--dry-run",
+      "--pre-js",
+      goodCode,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(dry.code, 0, dry.stdout + dry.stderr);
+    assert.equal(result(dry).visible, true);
+
+    const probed = await cli([
+      "probe",
+      "--url",
+      url,
+      "--selector",
+      "#hero",
+      "--pre-js",
+      goodCode,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(probed.code, 0, probed.stdout + probed.stderr);
+    assert.equal(result(probed).selected.visible, true);
+
+    const out = path.join(temp, "out");
+    const cap = await cli([...captureArgs(url, out), "--pre-js", goodCode]);
+    assert.equal(cap.code, 0, cap.stdout + cap.stderr);
+    const val = await cli([...validateArgs(url, out), "--pre-js", goodCode]);
+    assert.equal(val.code, 0, val.stdout + val.stderr);
+
+    const badCode =
+      "throw new Error('at https://user:pass@secret.example/cb?tok=123');";
+    for (const args of [
+      [
+        "probe",
+        "--url",
+        url,
+        "--pre-js",
+        badCode,
+        "--viewports",
+        "800x600",
+        "--wait",
+        "0",
+        "--json",
+      ],
+      [...validateArgs(url, out), "--pre-js", badCode],
+    ]) {
+      const failed = await cli(args);
+      assert.equal(failed.code, 1);
+      const err = result(failed).error;
+      assert.equal(err.code, "PRE_JS_FAILED");
+      assert.doesNotMatch(err.message, /user:pass|tok=123/);
+    }
+  },
+);
+
+test(
+  "pixel-threshold, multi-viewport evidence, diff edge cases, and validate error codes work end-to-end",
+  { timeout: 120000 },
+  async (t) => {
+    const temp = await fixture(t);
+    const sourceDir = path.join(temp, "source");
+    await fs.mkdir(sourceDir);
+    await fs.writeFile(
+      path.join(sourceDir, "index.html"),
+      `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>#hero{width:260px;height:120px;background:rgb(100,100,100);color:#fff}</style><section id="hero">Threshold</section>`,
+    );
+    const source = await local(t, sourceDir);
+    const baseDir = path.join(temp, "base");
+    const cap = await cli(
+      captureArgs(source.url, baseDir, "#hero", "800x600,375x812"),
+    );
+    assert.equal(cap.code, 0, cap.stdout + cap.stderr);
+
+    // Multi-viewport evidence (2 viewports -> 8 PNGs)
+    const multiEv = path.join(temp, "multi-evidence");
+    const valMulti = await cli([
+      ...validateArgs(source.url, baseDir, "#hero", "800x600,375x812"),
+      "--evidence-dir",
+      multiEv,
+    ]);
+    assert.equal(valMulti.code, 0, valMulti.stdout + valMulti.stderr);
+    assert.equal((await fs.readdir(multiEv)).length, 8);
+
+    // Subtle RGB delta passes with --pixel-threshold 0.5 and fails at default 0.1
+    const subtleDir = path.join(temp, "subtle");
+    await fs.cp(baseDir, subtleDir, { recursive: true });
+    const subtleIndex = path.join(subtleDir, "index.html");
+    const subtleHtml = await fs.readFile(subtleIndex, "utf8");
+    const subtlyEdited = subtleHtml.replace(
+      "rgb(100, 100, 100)",
+      "rgb(150, 100, 100)",
+    );
+    assert.notEqual(subtlyEdited, subtleHtml);
+    await fs.writeFile(subtleIndex, subtlyEdited);
+
+    const strictVal = await cli(validateArgs(source.url, subtleDir));
+    assert.equal(strictVal.code, 1);
+    const looseVal = await cli([
+      ...validateArgs(source.url, subtleDir),
+      "--pixel-threshold",
+      "0.5",
+    ]);
+    assert.equal(looseVal.code, 0, looseVal.stdout + looseVal.stderr);
+    assert.equal(result(looseVal).results[0].visual.pixelThreshold, 0.5);
+
+    const looseDiff = await cli([
+      "diff",
+      "--before",
+      baseDir,
+      "--after",
+      subtleDir,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--pixel-threshold",
+      "0.5",
+      "--evidence-dir",
+      path.join(temp, "diff-same-ev"),
+      "--json",
+    ]);
+    assert.equal(looseDiff.code, 0, looseDiff.stdout + looseDiff.stderr);
+    assert.equal(result(looseDiff).identical, true);
+    assert.equal(result(looseDiff).results[0].pixelThreshold, 0.5);
+
+    // Different dimensions must never report identical even with --pixel-threshold 1
+    const tallDir = path.join(temp, "tall");
+    await fs.cp(baseDir, tallDir, { recursive: true });
+    const tallIndex = path.join(tallDir, "index.html");
+    const tallHtml = await fs.readFile(tallIndex, "utf8");
+    const tallEdited = tallHtml.replace("height: 120px", "height: 150px");
+    assert.notEqual(tallEdited, tallHtml);
+    await fs.writeFile(tallIndex, tallEdited);
+    const tallDiff = await cli([
+      "diff",
+      "--before",
+      baseDir,
+      "--after",
+      tallDir,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--pixel-threshold",
+      "1",
+      "--evidence-dir",
+      path.join(temp, "diff-tall-ev"),
+    ]);
+    assert.equal(tallDiff.code, 2, tallDiff.stdout + tallDiff.stderr);
+    assert.match(tallDiff.stdout, /height differs by 30 px/);
+    assert.match(tallDiff.stdout, /sheet:/);
+    assert.match(tallDiff.stdout, /evidence:/);
+
+    // CLI overlap check with --after
+    const overlapCli = await cli([
+      "diff",
+      "--before",
+      baseDir,
+      "--after",
+      tallDir,
+      "--evidence-dir",
+      path.join(tallDir, "ev"),
+      "--json",
+    ]);
+    assert.equal(overlapCli.code, 1);
+    assert.equal(result(overlapCli).error.code, "USAGE_INVALID");
+
+    // validate error codes: SELECTOR_NOT_FOUND and ARTIFACT_DAMAGED
+    const missingSel = await cli(validateArgs(source.url, baseDir, "#nope"));
+    assert.equal(missingSel.code, 1);
+    assert.equal(result(missingSel).error.code, "SELECTOR_NOT_FOUND");
+
+    const damagedDir = path.join(temp, "damaged");
+    await fs.cp(baseDir, damagedDir, { recursive: true });
+    const damagedIndex = path.join(damagedDir, "index.html");
+    await fs.writeFile(
+      damagedIndex,
+      (await fs.readFile(damagedIndex, "utf8")).replace(
+        /<script type="application\/json" id="uiport-metadata">[\s\S]*?<\/script>/,
+        "",
+      ),
+    );
+    const damagedVal = await cli(validateArgs(source.url, damagedDir));
+    assert.equal(damagedVal.code, 1);
+    assert.equal(result(damagedVal).error.code, "ARTIFACT_DAMAGED");
   },
 );
