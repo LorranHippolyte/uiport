@@ -149,6 +149,31 @@ export async function stageOutput(directory) {
   };
 }
 
+export function isSameOrWithin(parent, child) {
+  const rel = path.relative(path.resolve(parent), path.resolve(child));
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
+  );
+}
+
+export async function runPreJs(page, code, settleMs, life) {
+  if (!code) return;
+  try {
+    await page.evaluate(`(async () => {\n${code}\n})()`);
+  } catch (error) {
+    throw (
+      life?.failure() ||
+      new UiportError(
+        "PRE_JS_FAILED",
+        `The --pre-js script failed: ${safeErrorMessage(error)}`,
+        { cause: error },
+      )
+    );
+  }
+  await waitForPageStable(page, settleMs);
+}
+
 export async function waitForPageStable(page, settleMs) {
   await page.waitForLoadState("domcontentloaded");
   // The two waits keep their own budget: the network idle window first, then

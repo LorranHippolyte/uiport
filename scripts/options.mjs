@@ -11,6 +11,7 @@ export const browserOptions = [
   "wait",
   "locale",
   "color-scheme",
+  "reduced-motion",
   "timeout",
 ];
 export const allowed = {
@@ -24,6 +25,8 @@ export const allowed = {
     "max-scroll-steps",
     "dry-run",
     "storage-state",
+    "pre-js",
+    "pre-js-file",
   ],
   validate: [
     ...common,
@@ -33,6 +36,8 @@ export const allowed = {
     "allow-external",
     "max-scroll-steps",
     "storage-state",
+    "pre-js",
+    "pre-js-file",
   ],
   serve: [...common, "dir", "port"],
   inspect: [...common, "dir"],
@@ -46,6 +51,7 @@ export const allowed = {
     "timeout",
     "locale",
     "color-scheme",
+    "reduced-motion",
   ],
   browser: common,
 };
@@ -136,6 +142,55 @@ export async function storageState(value) {
   return file;
 }
 
+/**
+ * Reads an optional source-only setup script from inline code or a file.
+ * @param {string | boolean | undefined} codeArg
+ * @param {string | boolean | undefined} fileArg
+ * @returns {Promise<string | undefined>}
+ */
+async function readPreJs(codeArg, fileArg) {
+  if (typeof codeArg === "string" && typeof fileArg === "string")
+    throw new UiportError(
+      "USAGE_INVALID",
+      "Use either --pre-js or --pre-js-file, not both",
+    );
+  if (typeof codeArg === "string") {
+    if (!codeArg.trim())
+      throw new UiportError("USAGE_INVALID", "--pre-js must not be empty");
+    return codeArg;
+  }
+  if (typeof fileArg === "string") {
+    const file = path.resolve(fileArg);
+    let stat;
+    try {
+      stat = await fs.stat(file);
+    } catch {
+      throw new UiportError(
+        "USAGE_INVALID",
+        `The --pre-js-file could not be read: ${file}`,
+      );
+    }
+    if (!stat.isFile())
+      throw new UiportError(
+        "USAGE_INVALID",
+        `The --pre-js-file could not be read: ${file}`,
+      );
+    if (stat.size > 256 * 1024)
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--pre-js-file exceeds the 256 KiB limit",
+      );
+    const text = await fs.readFile(file, "utf8");
+    if (!text.trim())
+      throw new UiportError(
+        "USAGE_INVALID",
+        `The --pre-js-file is empty: ${file}`,
+      );
+    return text;
+  }
+  return undefined;
+}
+
 /** @param {unknown} value @param {string} key @param {number} fallback @param {number} min @param {number} max */
 export function numeric(value, key, fallback, min, max) {
   const n = value === undefined ? fallback : Number(value);
@@ -206,6 +261,8 @@ export function httpUrl(value) {
  * @property {number} timeoutMs
  * @property {string} locale
  * @property {'light' | 'dark'} colorScheme
+ * @property {'no-preference' | 'reduce'} reducedMotion
+ * @property {string | undefined} preJs
  * @property {number} maxResourceBytes
  * @property {number} maxTotalBytes
  * @property {number} maxScrollSteps
@@ -236,6 +293,10 @@ export async function optionsFor(command, args) {
     colorScheme: /** @type {'light' | 'dark'} */ (
       args["color-scheme"] || "light"
     ),
+    reducedMotion: /** @type {'no-preference' | 'reduce'} */ (
+      args["reduced-motion"] || "no-preference"
+    ),
+    preJs: undefined,
     maxResourceBytes:
       numeric(args["max-resource-mb"], "max-resource-mb", 20, 0.001, 100) *
       1024 *
@@ -266,6 +327,11 @@ export async function optionsFor(command, args) {
       "USAGE_INVALID",
       "--color-scheme must be light or dark",
     );
+  if (!["no-preference", "reduce"].includes(options.reducedMotion))
+    throw new UiportError(
+      "USAGE_INVALID",
+      "--reduced-motion must be no-preference or reduce",
+    );
   if (
     !Number.isInteger(options.port) ||
     !Number.isInteger(options.maxScrollSteps)
@@ -278,6 +344,7 @@ export async function optionsFor(command, args) {
     options.sourceUrl = httpUrl(required(args, "url"));
     options.selector = required(args, "selector");
     options.storageState = await storageState(args["storage-state"]);
+    options.preJs = await readPreJs(args["pre-js"], args["pre-js-file"]);
   }
   if (command === "diff") {
     options.before = path.resolve(required(args, "before"));

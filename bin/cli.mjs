@@ -29,10 +29,13 @@ Capture / validate / diff:
   --timeout 120000            Whole operation deadline (ms, 1000–600000)
   --locale pt-BR              Browser locale
   --color-scheme light        light | dark
+  --reduced-motion no-preference  no-preference | reduce
   --json                     One JSON result on stdout; progress on stderr
 Capture / validate:
   --max-scroll-steps 80       Bounded lazy-loading scroll (1–1000)
   --storage-state FILE        Session state you prepared; used on the source only
+  --pre-js CODE               JS run on the source page before scrolling/capture
+  --pre-js-file FILE          UTF-8 file with JS run on the source page (<= 256 KiB)
 Capture:
   --omit-scripts             Omit source scripts and inline event handlers
   --dry-run                  Check the selector against the page and stop

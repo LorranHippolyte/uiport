@@ -19,6 +19,7 @@ import {
   scrollForLazyContent,
   startStaticServer,
   navigationError,
+  runPreJs,
   waitForPageStable,
 } from "./lib.mjs";
 // Copy a decoded PNG into a buffer of the comparison size, padding the rows
@@ -67,6 +68,7 @@ export async function validate(options) {
         deviceScaleFactor: 1,
         locale: options.locale,
         colorScheme: options.colorScheme,
+        reducedMotion: options.reducedMotion,
         serviceWorkers: "block",
       };
       // Separate contexts ensure the exported page cannot inherit source cookies/storage.
@@ -89,6 +91,7 @@ export async function validate(options) {
             throw life.failure() || navigationError(error, options.sourceUrl);
           });
         await waitForPageStable(source, options.settleMs);
+        await runPreJs(source, options.preJs, options.settleMs, life);
         const scrollLimited = await scrollForLazyContent(
           source,
           options.maxScrollSteps,

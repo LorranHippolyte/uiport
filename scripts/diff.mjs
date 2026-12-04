@@ -97,6 +97,7 @@ export async function diff(options) {
         deviceScaleFactor: 1,
         locale: options.locale,
         colorScheme: options.colorScheme,
+        reducedMotion: options.reducedMotion,
         serviceWorkers: "block",
       });
       try {

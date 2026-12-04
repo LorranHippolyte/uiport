@@ -29,6 +29,7 @@ import {
   scrollForLazyContent,
   serializeAttributes,
   navigationError,
+  runPreJs,
   waitForPageStable,
 } from "./lib.mjs";
 
@@ -42,6 +43,7 @@ async function dryRun(options) {
       deviceScaleFactor: 1,
       locale: options.locale,
       colorScheme: options.colorScheme,
+      reducedMotion: options.reducedMotion,
       serviceWorkers: "block",
       // The session the user prepared, and only on the page of the source.
       ...(options.storageState ? { storageState: options.storageState } : {}),
@@ -52,6 +54,7 @@ async function dryRun(options) {
       timeout: Math.min(60000, options.timeoutMs),
     });
     await waitForPageStable(page, options.settleMs);
+    await runPreJs(page, options.preJs, options.settleMs, life);
     // The check scrolls like the capture does, so a section that only appears
     // after the page scrolls is found by both.
     await scrollForLazyContent(page, options.maxScrollSteps);
@@ -110,6 +113,7 @@ export async function capture(options) {
       deviceScaleFactor: 1,
       locale,
       colorScheme,
+      reducedMotion: options.reducedMotion,
       serviceWorkers: "block",
       // The session the user prepared, and only on the page of the source.
       ...(options.storageState ? { storageState: options.storageState } : {}),
@@ -156,6 +160,7 @@ export async function capture(options) {
           throw life.failure() || navigationError(error, sourceUrl);
         });
       await waitForPageStable(page, settleMs);
+      await runPreJs(page, options.preJs, settleMs, life);
       if (await scrollForLazyContent(page, options.maxScrollSteps))
         limitation(
           limitations,
