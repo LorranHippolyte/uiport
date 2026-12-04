@@ -1,7 +1,5 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
 import { chromium } from "playwright-core";
 import { UiportError } from "./errors.mjs";
 import {
@@ -12,33 +10,22 @@ import {
   ROOT_VALUE,
 } from "./contract.mjs";
 import {
+  comparePngs,
+  SCREENSHOT_PIXEL_LIMIT,
+  writeViewportEvidence,
+} from "./evidence.mjs";
+import {
   launchChromium,
   lifecycle,
   log,
   redactedUrl,
   scrollForLazyContent,
+  stageOutput,
   startStaticServer,
   navigationError,
+  runPreJs,
   waitForPageStable,
 } from "./lib.mjs";
-// Copy a decoded PNG into a buffer of the comparison size, padding the rows
-// that the source does not cover with transparent pixels. The copy happens one
-// row at a time: a per-pixel copy costs one Buffer.copy call per pixel.
-function copy(source, destination, width) {
-  const bytesPerPixel = 4;
-  const rowBytes = source.width * bytesPerPixel;
-  for (let y = 0; y < source.height; y += 1) {
-    const sourceStart = y * rowBytes;
-    const destinationStart = y * width * bytesPerPixel;
-    source.data.copy(
-      destination,
-      destinationStart,
-      sourceStart,
-      sourceStart + rowBytes,
-    );
-  }
-  return destination;
-}
 
 export async function validate(options) {
   const index = path.join(options.directory, "index.html");
@@ -53,7 +40,10 @@ export async function validate(options) {
   }
   const life = lifecycle(options.timeoutMs);
   const results = [];
+  let evidenceStage;
   try {
+    if (options.evidenceDir)
+      evidenceStage = await stageOutput(options.evidenceDir);
     const server = await startStaticServer(options.directory);
     life.add(server.close);
     life.check();
@@ -67,6 +57,7 @@ export async function validate(options) {
         deviceScaleFactor: 1,
         locale: options.locale,
         colorScheme: options.colorScheme,
+        reducedMotion: options.reducedMotion,
         serviceWorkers: "block",
       };
       // Separate contexts ensure the exported page cannot inherit source cookies/storage.
@@ -77,6 +68,7 @@ export async function validate(options) {
         ...(options.storageState ? { storageState: options.storageState } : {}),
       });
       const localContext = await browser.newContext(settings);
+      let viewportData;
       try {
         const source = await sourceContext.newPage();
         source.setDefaultTimeout(10000);
@@ -89,24 +81,27 @@ export async function validate(options) {
             throw life.failure() || navigationError(error, options.sourceUrl);
           });
         await waitForPageStable(source, options.settleMs);
+        await runPreJs(source, options.preJs, options.settleMs, life);
         const scrollLimited = await scrollForLazyContent(
           source,
           options.maxScrollSteps,
         );
         await waitForPageStable(source, options.settleMs);
         const root = source.locator(options.selector);
-        if ((await root.count()) !== 1)
+        const sourceCount = await root.count();
+        if (sourceCount !== 1)
           throw new UiportError(
-            "SELECTOR_AMBIGUOUS",
-            "The source selector matched no element or more than one",
+            sourceCount === 0 ? "SELECTOR_NOT_FOUND" : "SELECTOR_AMBIGUOUS",
+            `The source selector matched ${sourceCount === 0 ? "no element" : "more than one element"}`,
           );
         const box = await root.boundingBox();
         if (!box || box.width <= 0 || box.height <= 0)
           throw new Error(
             "The source selector does not render a visible box; choose a selector that matches a visible element",
           );
-        if (box.width * box.height > 20_000_000)
-          throw new Error(
+        if (box.width * box.height > SCREENSHOT_PIXEL_LIMIT)
+          throw new UiportError(
+            "COMPARISON_TOO_LARGE",
             "Source section exceeds the 20 megapixel screenshot limit",
           );
         const sourceBuffer = await root.screenshot({
@@ -161,12 +156,16 @@ export async function validate(options) {
           : `[${LEGACY_ROOT_ATTR}="${ROOT_VALUE}"]`;
         const localRoot = local.locator(rootSelector);
         if ((await localRoot.count()) !== 1)
-          throw new Error("UIport extraction root is missing or ambiguous");
+          throw new UiportError(
+            "ARTIFACT_DAMAGED",
+            "UIport extraction root is missing or ambiguous",
+          );
         // An export of this version carries its metadata. Without it the
         // artifact was changed after the capture, and the result would report
         // no limitation at all.
         if (isCurrent && !(await local.locator(`#${METADATA_ID}`).count()))
-          throw new Error(
+          throw new UiportError(
+            "ARTIFACT_DAMAGED",
             "The exported section has no UIport metadata; capture it again",
           );
         const localBox = await localRoot.boundingBox();
@@ -174,84 +173,116 @@ export async function validate(options) {
           throw new Error(
             "The exported section does not render a visible box; the capture may have exported a hidden or empty root",
           );
-        if (localBox.width * localBox.height > 20_000_000)
-          throw new Error("Exported section exceeds screenshot limit");
+        if (localBox.width * localBox.height > SCREENSHOT_PIXEL_LIMIT)
+          throw new UiportError(
+            "COMPARISON_TOO_LARGE",
+            "Exported section exceeds screenshot limit",
+          );
         const localBuffer = await localRoot.screenshot({
           animations: "disabled",
           caret: "hide",
         });
-        const sourcePng = PNG.sync.read(sourceBuffer),
-          localPng = PNG.sync.read(localBuffer);
-        const width = Math.max(sourcePng.width, localPng.width),
-          height = Math.max(sourcePng.height, localPng.height);
-        if (width * height > 20_000_000)
-          throw new Error("Comparison exceeds screenshot limit");
-        // When both sides have the same size their decoded pixels are already
-        // the comparison buffer: no padding copy is needed.
-        const sameSize =
-          sourcePng.width === localPng.width &&
-          sourcePng.height === localPng.height;
-        let left, right;
-        if (sameSize) {
-          left = sourcePng.data;
-          right = localPng.data;
-        } else {
-          left = copy(sourcePng, new Uint8Array(width * height * 4), width);
-          right = copy(localPng, new Uint8Array(width * height * 4), width);
-        }
-        const differentPixels = pixelmatch(left, right, null, width, height, {
-          threshold: 0.1,
-          includeAA: false,
+        const comparison = comparePngs(sourceBuffer, localBuffer, {
+          pixelThreshold: options.pixelThreshold,
+          createDiff: Boolean(evidenceStage),
         });
-        const differenceRatio = differentPixels / (width * height);
         const dimensionsMatch =
-          sourcePng.width === localPng.width &&
-          Math.abs(sourcePng.height - localPng.height) <= 5;
+          comparison.leftWidth === comparison.rightWidth &&
+          Math.abs(comparison.leftHeight - comparison.rightHeight) <= 5;
         const visualPass =
-          dimensionsMatch && differenceRatio <= options.maximumDifferenceRatio;
+          dimensionsMatch &&
+          comparison.differenceRatio <= options.maximumDifferenceRatio;
         const networkPass =
           failedRequests.length === 0 &&
           (options.allowExternal || externalRequests.length === 0);
-        const captureLimitations = (await local
-          .locator(`#${METADATA_ID}`)
-          .count())
-          ? await local
+        let captureLimitations = [];
+        if (await local.locator(`#${METADATA_ID}`).count()) {
+          try {
+            captureLimitations = await local
               .locator(`#${METADATA_ID}`)
-              .evaluate((el) => JSON.parse(el.textContent).limitations)
-          : [];
-        results.push({
-          viewport: viewport.name,
-          pass: visualPass && networkPass && !errors.length && !scrollLimited,
-          visual: {
-            pass: visualPass,
-            dimensionsMatch,
-            differentPixels,
-            differenceRatio,
-            maximumDifferenceRatio: options.maximumDifferenceRatio,
-            animations: "disabled",
-          },
-          network: {
-            pass: networkPass,
-            externalRequests,
-            failedRequests,
-            externalBlocked: !options.allowExternal,
-          },
-          behavior: BEHAVIOR,
+              .evaluate((el) => JSON.parse(el.textContent).limitations || []);
+          } catch {
+            throw new UiportError(
+              "ARTIFACT_DAMAGED",
+              "The metadata of the exported section is not valid JSON",
+            );
+          }
+        }
+        const viewportPass =
+          visualPass && networkPass && !errors.length && !scrollLimited;
+        viewportData = {
+          sourceBuffer,
+          localBuffer,
+          comparison,
+          dimensionsMatch,
+          visualPass,
+          networkPass,
           captureLimitations,
+          externalRequests,
+          failedRequests,
           errors,
           scrollLimited,
-        });
+          viewportPass,
+        };
       } finally {
         await sourceContext.close();
         await localContext.close();
       }
+      const evidence = evidenceStage
+        ? await writeViewportEvidence(
+            browser,
+            evidenceStage.directory,
+            options.evidenceDir,
+            {
+              viewportName: viewport.name,
+              leftLabel: "Source",
+              rightLabel: "Output",
+              leftBuffer: viewportData.sourceBuffer,
+              rightBuffer: viewportData.localBuffer,
+              diffBuffer: viewportData.comparison.diffBuffer,
+              differenceRatio: viewportData.comparison.differenceRatio,
+              dimensionsText: viewportData.comparison.sameSize
+                ? `${viewportData.comparison.leftWidth}x${viewportData.comparison.leftHeight}`
+                : `source ${viewportData.comparison.leftWidth}x${viewportData.comparison.leftHeight} vs output ${viewportData.comparison.rightWidth}x${viewportData.comparison.rightHeight}`,
+              statusLabel: viewportData.viewportPass ? "PASS" : "FAIL",
+            },
+          )
+        : undefined;
+      results.push({
+        viewport: viewport.name,
+        pass: viewportData.viewportPass,
+        visual: {
+          pass: viewportData.visualPass,
+          dimensionsMatch: viewportData.dimensionsMatch,
+          differentPixels: viewportData.comparison.differentPixels,
+          differenceRatio: viewportData.comparison.differenceRatio,
+          maximumDifferenceRatio: options.maximumDifferenceRatio,
+          pixelThreshold: options.pixelThreshold,
+          animations: "disabled",
+        },
+        network: {
+          pass: viewportData.networkPass,
+          externalRequests: viewportData.externalRequests,
+          failedRequests: viewportData.failedRequests,
+          externalBlocked: !options.allowExternal,
+        },
+        behavior: BEHAVIOR,
+        captureLimitations: viewportData.captureLimitations,
+        errors: viewportData.errors,
+        scrollLimited: viewportData.scrollLimited,
+        ...(evidence ? { evidence } : {}),
+      });
     }
     life.check();
+    if (evidenceStage) await evidenceStage.commit();
     return {
       command: "validate",
       status: results.every((r) => r.pass) ? "complete" : "failed",
       browser: { selected, version: browser.version() },
       behavior: BEHAVIOR,
+      ...(options.evidenceDir
+        ? { evidenceDirectory: options.evidenceDir }
+        : {}),
       results,
     };
   } catch (error) {
@@ -260,5 +291,6 @@ export async function validate(options) {
     throw life.failure() || error;
   } finally {
     await life.close();
+    await evidenceStage?.cleanup();
   }
 }

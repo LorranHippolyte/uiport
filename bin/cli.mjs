@@ -15,24 +15,28 @@ const command = argv[0];
 const help = `UIport ${version} — bring a web section into your next project.
 
 Usage:
+  uiport probe --url URL [--selector CSS] [options]
   uiport capture --url URL --selector CSS --out DIRECTORY [options]
   uiport validate --url URL --selector CSS --dir DIRECTORY [options]
   uiport serve --dir DIRECTORY [--port 4173] [--json]
   uiport inspect --dir DIRECTORY [--json]
-  uiport diff --before DIRECTORY --after DIRECTORY [--json]
+  uiport diff --before DIRECTORY --after DIRECTORY [options]
   uiport examples [--port 4173] [--json]
   uiport browser install
 
-Capture / validate / diff:
-  --viewports 1440x900,1024x768,768x1024,375x812
+Capture / validate / probe / diff:
+  --viewports 1440x900,1024x768,768x1024,375x812  (probe uses the first)
   --wait 1200                 Settle time per navigation (ms, 0–60000)
   --timeout 120000            Whole operation deadline (ms, 1000–600000)
   --locale pt-BR              Browser locale
   --color-scheme light        light | dark
+  --reduced-motion no-preference  no-preference | reduce
   --json                     One JSON result on stdout; progress on stderr
-Capture / validate:
+Capture / validate / probe:
   --max-scroll-steps 80       Bounded lazy-loading scroll (1–1000)
   --storage-state FILE        Session state you prepared; used on the source only
+  --pre-js CODE               JS run on the source page before scrolling/capture
+  --pre-js-file FILE          UTF-8 file with JS run on the source page (<= 256 KiB)
 Capture:
   --omit-scripts             Omit source scripts and inline event handlers
   --dry-run                  Check the selector against the page and stop
@@ -40,10 +44,14 @@ Capture:
   --max-total-mb 100          Total resource download budget (0.001–500 MiB)
 Validate:
   --max-diff-ratio 0.02       Maximum differing pixels (0–1)
+  --pixel-threshold 0.1       Pixelmatch color threshold (0–1, also in diff)
+  --evidence-dir DIR          Save diff PNGs and comparison sheets (also in diff)
   --allow-external            Allow remote requests; result is not an offline check
 
-Exit codes: capture 0 = complete, 2 = partial, 1 = error.
+Exit codes: probe 0 = complete, 1 = error.
+Capture 0 = complete, 2 = partial, 1 = error.
 Validate 0 = requested visual/network checks passed, 1 = failed.
+Inspect 0 = clean, 2 = partial, 1 = error.
 Diff 0 = the exports are the same, 2 = they differ, 1 = error.
 Visual checks do not certify behavior. Use pages you own or have permission to reuse.
 Browser installation is explicit. Set UIPORT_BROWSER_PATH to choose an executable.
@@ -116,7 +124,10 @@ try {
       // The guard is installed before the command module is loaded, so that
       // anything printed while loading also goes to the diagnostics channel.
       const guarded =
-        command === "capture" || command === "validate" || command === "diff";
+        command === "capture" ||
+        command === "validate" ||
+        command === "diff" ||
+        command === "probe";
       const restore = guarded ? guardStdout() : () => {};
       let result;
       try {

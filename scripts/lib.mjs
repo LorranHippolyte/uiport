@@ -14,7 +14,8 @@ export const escapeHtml = (value) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 export const serializeAttributes = (attributes) =>
   attributes
     .map(
@@ -49,7 +50,11 @@ export function safeErrorMessage(error) {
   // source snippets. Redact every URL, not just the originally requested one.
   return String(error?.message || "Operation failed")
     .split(/[\r\n]/, 1)[0]
-    .replace(/https?:\/\/[^\s<>"'`]+/gi, (url) => redactedUrl(url));
+    .replace(/(?:https?|wss?|ftp):\/\/[^\s<>"]+/gi, (match) => {
+      const trimmed = match.replace(/[`'`),.;:!?]+$/, "");
+      const suffix = match.slice(trimmed.length);
+      return `${redactedUrl(trimmed)}${suffix}`;
+    });
 }
 export function limitation(list, code, message) {
   if (!list.some((item) => item.code === code && item.message === message))
@@ -147,6 +152,53 @@ export async function stageOutput(directory) {
         await fs.mkdir(destination, { recursive: true }).catch(() => {});
     },
   };
+}
+
+export async function canonicalPath(targetPath) {
+  let current = path.resolve(targetPath);
+  const tail = [];
+  while (true) {
+    try {
+      const resolved = await fs.realpath(current);
+      return tail.length ? path.join(resolved, ...tail) : resolved;
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return path.resolve(targetPath);
+      tail.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+export function isSameOrWithin(parent, child) {
+  const normalize = (value) => {
+    const resolved = path.resolve(value);
+    return process.platform === "darwin" || process.platform === "win32"
+      ? resolved.toLowerCase()
+      : resolved;
+  };
+  const rel = path.relative(normalize(parent), normalize(child));
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
+  );
+}
+
+export async function runPreJs(page, code, settleMs, life) {
+  if (!code) return;
+  try {
+    await page.evaluate(`(async () => {\n${code}\n})().then(() => undefined)`);
+  } catch (error) {
+    throw (
+      life?.failure() ||
+      new UiportError(
+        "PRE_JS_FAILED",
+        `The --pre-js script failed: ${safeErrorMessage(error)}`,
+        { cause: error },
+      )
+    );
+  }
+  await waitForPageStable(page, settleMs);
 }
 
 export async function waitForPageStable(page, settleMs) {

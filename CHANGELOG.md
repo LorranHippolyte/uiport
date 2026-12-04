@@ -4,6 +4,17 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- `uiport probe --url URL` to inspect visible container candidates, unique selectors, loaded/declared fonts, detected visual libraries, canvases and active/declared animations without writing files.
+- `--evidence-dir DIR` and `--pixel-threshold N` for `validate` and `diff`, writing per-viewport source/before, output/after, red pixel-diff PNGs and a 3-column comparison sheet (`*-compare.png`) outside the exported directory, including on visual failures and diffs.
+- `--pre-js CODE` and `--pre-js-file FILE` (up to 256 KiB) for `probe`, `capture` and `validate`, executing source-only setup scripts before scrolling and capture without copying code or paths into the output; runtime failures report `PRE_JS_FAILED`.
+- `--reduced-motion no-preference|reduce` across `probe`, `capture`, `validate` and `diff`.
+- `skills/uiport/references/troubleshooting.md` and `skills/uiport/references/porting.md`, expanding the agent skill with `extract` / `port` / `mixed` modes, closed-loop visual sheet verification and a standardized final report template.
+
+### Changed
+- `README.md` and `README.pt-BR.md` now lead with the core problem statement, scannable capability summary, `npx skills add` setup and the `probe` / `--evidence-dir` workflow while preserving all honest scope limits.
+- Unified pixelmatch comparison and dimension checks across `validate` and `diff` in `scripts/evidence.mjs`.
+
 ## [0.1.5] — 2026-11-29
 
 ### Added

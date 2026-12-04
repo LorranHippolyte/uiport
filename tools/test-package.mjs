@@ -45,13 +45,24 @@ try {
   for (const { path: file } of pack.files) {
     assert.match(
       file,
-      /^(bin\/cli\.mjs|scripts\/[a-z-]+\.mjs|examples\/(responsive-hero|css-motion)\/(index\.html|section\.svg)|skills\/uiport\/SKILL\.md|docs\/(support\.md|architecture\.md|migration\.md|analysis\.md|demo\.png)|package\.json|uiport\.md|README(?:\.pt-BR)?\.md|(?:CONTRIBUTING|SECURITY|CODE_OF_CONDUCT|GOVERNANCE|CHANGELOG)\.md|LICENSE|NOTICE)$/,
+      /^(bin\/cli\.mjs|scripts\/[a-z-]+\.mjs|examples\/(responsive-hero|css-motion)\/(index\.html|section\.svg)|skills\/uiport\/(?:SKILL\.md|references\/[a-z-]+\.md)|docs\/(support\.md|architecture\.md|migration\.md|analysis\.md|demo\.png)|package\.json|uiport\.md|README(?:\.pt-BR)?\.md|(?:CONTRIBUTING|SECURITY|CODE_OF_CONDUCT|GOVERNANCE|CHANGELOG)\.md|LICENSE|NOTICE)$/,
     );
     assert.doesNotMatch(
       file,
       /node_modules|\.context|extractions|\.env|package-lock/,
     );
   }
+  const shipped = new Set(pack.files.map((entry) => entry.path));
+  for (const expected of [
+    "scripts/probe.mjs",
+    "scripts/evidence.mjs",
+    "skills/uiport/references/porting.md",
+    "skills/uiport/references/troubleshooting.md",
+  ])
+    assert.ok(
+      shipped.has(expected),
+      `Missing expected tarball file: ${expected}`,
+    );
   // Reproduce the dependency location used by npx, including its _npx marker.
   const consumer = path.join(temporary, "_npx", "consumer");
   await fs.mkdir(consumer, { recursive: true });
@@ -133,6 +144,27 @@ try {
     "0",
     "--json",
   ];
+  const probed = JSON.parse(
+    await run(
+      process.execPath,
+      [
+        cli,
+        "probe",
+        "--url",
+        server.url,
+        "--selector",
+        "#hero",
+        "--viewports",
+        "800x600",
+        "--wait",
+        "0",
+        "--json",
+      ],
+      consumer,
+    ),
+  );
+  assert.equal(probed.status, "complete");
+  assert.equal(probed.selected.selector, "#hero");
   const captured = JSON.parse(
     await run(
       process.execPath,
@@ -141,14 +173,16 @@ try {
     ),
   );
   assert.equal(captured.status, "complete");
+  const evidenceDir = path.join(consumer, "evidence");
   const validated = JSON.parse(
     await run(
       process.execPath,
-      [cli, "validate", ...common, "--dir", out],
+      [cli, "validate", ...common, "--dir", out, "--evidence-dir", evidenceDir],
       consumer,
     ),
   );
   assert.equal(validated.status, "complete");
+  await fs.access(path.join(evidenceDir, "800x600-compare.png"));
   const globalPrefix = path.join(temporary, "global");
   await run(
     npm,

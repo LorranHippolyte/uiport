@@ -4,7 +4,8 @@ UIport is one JavaScript ESM package with a CLI. No server backend, database, us
 
 ```mermaid
 flowchart LR
-  CLI[CLI and option validation] --> Browser[Playwright source browser]
+  CLI[CLI and option validation] --> Probe[Page probe without writing]
+  CLI --> Browser[Playwright source browser]
   Browser --> DOM[Rendered DOM and original styles]
   DOM --> Resources[Bounded asset and CSS processing]
   Resources --> Stage[Temporary output beside destination]
@@ -13,6 +14,8 @@ flowchart LR
   Output --> Inspect[Artifact inspection, no browser]
   Output --> Diff[Comparison of two exports]
   Preview --> Validate[Visual and network comparison]
+  Validate --> Evidence[Optional diff PNG and compare sheet]
+  Diff --> Evidence
 ```
 
 An exported artifact is also readable on its own: `inspect` reads the metadata and the recorded limitations without starting a browser, and `diff` compares two exports by what they render and what they report.
@@ -21,7 +24,9 @@ An exported artifact is also readable on its own: `inspect` reads the metadata a
 - `scripts/browser-process.mjs` / `browser-host.mjs`: own browser startup in a child process, allowing deadline/cancellation cleanup before Playwright returns a browser handle. Normal shutdown asks Playwright to close through IPC and waits for cleanup. Bounded signal/process-tree termination handles unresponsive browsers; the parent removes its dedicated temporary directory even after forced cancellation.
 - `scripts/options.mjs`: strict arguments, URL/number/viewport validation.
 - `scripts/capture.mjs`: capture orchestration, staged filesystem output, metadata and exact-data WAAPI replay.
-- `scripts/dom.mjs`: browser-side DOM serialization; preserves source scripts/handlers by default (explicit --omit-scripts opt-out), supports section/body/html roots, handles open shadow trees, records styles and animation data.
+- `scripts/probe.mjs`: read-only page discovery of visible container candidates, unique selectors, fonts, visual libraries, canvases and animations.
+- `scripts/dom.mjs`: browser-side DOM serialization and page probing; preserves source scripts/handlers by default (explicit --omit-scripts opt-out), supports section/body/html roots, handles open shadow trees, records styles and animation data.
+- `scripts/evidence.mjs`: unified pixelmatch PNG comparison and staged contact-sheet rendering (`Source | Output | Diff` or `Before | After | Diff`) using the open Chromium instance.
 - `scripts/resources.mjs`: streamed size/deadline limits, hash-named assets, PostCSS import processing and URL rewriting. Responses from the capture browser are preferred; independent HTTP fetch is a fallback. Referenced assets are fetched concurrently through a bounded pool that shares the total budget. The tool imports no session of its own; when the user passes `--storage-state`, that file is used on the source context only and never reaches the output.
 - `scripts/browser-resources.mjs`: bounded retention of response bodies and redirect aliases from the fresh source context; Playwright body materialization is not a streaming memory limit.
 - `scripts/css-context.mjs`: restores custom-property declarations whose selectors lost structural context, preserving their specificity, order and enclosing conditions instead of freezing computed viewport values.
