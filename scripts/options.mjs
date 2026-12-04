@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { UiportError } from "./errors.mjs";
+import { isSameOrWithin } from "./lib.mjs";
 
 export const common = ["json", "help", "version"];
 export const browserOptions = [
@@ -33,11 +34,13 @@ export const allowed = {
     ...browserOptions,
     "dir",
     "max-diff-ratio",
+    "pixel-threshold",
     "allow-external",
     "max-scroll-steps",
     "storage-state",
     "pre-js",
     "pre-js-file",
+    "evidence-dir",
   ],
   serve: [...common, "dir", "port"],
   inspect: [...common, "dir"],
@@ -52,6 +55,8 @@ export const allowed = {
     "locale",
     "color-scheme",
     "reduced-motion",
+    "pixel-threshold",
+    "evidence-dir",
   ],
   browser: common,
 };
@@ -263,10 +268,12 @@ export function httpUrl(value) {
  * @property {'light' | 'dark'} colorScheme
  * @property {'no-preference' | 'reduce'} reducedMotion
  * @property {string | undefined} preJs
+ * @property {string | undefined} evidenceDir
  * @property {number} maxResourceBytes
  * @property {number} maxTotalBytes
  * @property {number} maxScrollSteps
  * @property {number} maximumDifferenceRatio
+ * @property {number} pixelThreshold
  * @property {boolean} allowExternal
  * @property {number} port
  */
@@ -297,6 +304,7 @@ export async function optionsFor(command, args) {
       args["reduced-motion"] || "no-preference"
     ),
     preJs: undefined,
+    evidenceDir: undefined,
     maxResourceBytes:
       numeric(args["max-resource-mb"], "max-resource-mb", 20, 0.001, 100) *
       1024 *
@@ -316,6 +324,13 @@ export async function optionsFor(command, args) {
       args["max-diff-ratio"],
       "max-diff-ratio",
       0.02,
+      0,
+      1,
+    ),
+    pixelThreshold: numeric(
+      args["pixel-threshold"],
+      "pixel-threshold",
+      0.1,
       0,
       1,
     ),
@@ -359,5 +374,32 @@ export async function optionsFor(command, args) {
     options.directory = path.resolve(
       required(args, command === "capture" ? "out" : "dir"),
     );
+  if (
+    (command === "validate" || command === "diff") &&
+    typeof args["evidence-dir"] === "string"
+  ) {
+    if (!args["evidence-dir"].trim())
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--evidence-dir must not be empty",
+      );
+    const evidenceDir = path.resolve(args["evidence-dir"].trim());
+    const targets =
+      command === "validate"
+        ? [options.directory]
+        : [options.before, options.after];
+    if (
+      targets.some(
+        (target) =>
+          isSameOrWithin(target, evidenceDir) ||
+          isSameOrWithin(evidenceDir, target),
+      )
+    )
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--evidence-dir must be separate from the exported directory",
+      );
+    options.evidenceDir = evidenceDir;
+  }
   return options;
 }

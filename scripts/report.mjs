@@ -91,7 +91,11 @@ export function report(result) {
       for (const error of entry.errors || []) lines.push(`    ${error}`);
       for (const url of entry.network?.failedRequests || [])
         lines.push(`    failed request: ${url}`);
+      if (entry.evidence?.compare)
+        lines.push(`    sheet: ${entry.evidence.compare}`);
     }
+    if (result.evidenceDirectory)
+      lines.push(`  evidence: ${result.evidenceDirectory}`);
     lines.push(...limitations([...collected.values()]));
     lines.push(...limitations(result.limitations));
     lines.push("  behavior: not tested; inspect the interactions yourself");
@@ -108,15 +112,20 @@ export function report(result) {
       lines.push(
         `UIport: the two exports differ — ${changed.length} of ${result.results.length} ${views} with different pixels, ${added.length} limitation(s) added and ${removed.length} removed`,
       );
-      for (const entry of changed)
+      for (const entry of changed) {
         lines.push(
           `  ! ${entry.viewport} — ${(entry.differenceRatio * 100).toFixed(1)}% of the pixels differ${entry.dimensionsMatch ? "" : `, and the height differs by ${entry.heightDifference} px`}`,
         );
+        if (entry.evidence?.compare)
+          lines.push(`    sheet: ${entry.evidence.compare}`);
+      }
       for (const entry of added)
         lines.push(`  + ${entry.code} — reported only by the second export`);
       for (const entry of removed)
         lines.push(`  - ${entry.code} — reported only by the first export`);
     }
+    if (result.evidenceDirectory)
+      lines.push(`  evidence: ${result.evidenceDirectory}`);
   } else if (result.command === "inspect") {
     lines.push(`UIport: ${result.outputDirectory}`);
     lines.push(

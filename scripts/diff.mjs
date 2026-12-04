@@ -1,12 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
 import { chromium } from "playwright-core";
 import {
   launchChromium,
   lifecycle,
   log,
+  stageOutput,
   startStaticServer,
   waitForPageStable,
 } from "./lib.mjs";
@@ -18,10 +17,14 @@ import {
   ROOT_VALUE,
 } from "./contract.mjs";
 import { UiportError } from "./errors.mjs";
+import {
+  comparePngs,
+  SCREENSHOT_PIXEL_LIMIT,
+  writeViewportEvidence,
+} from "./evidence.mjs";
 
 const rootSelector = `[${ROOT_ATTR}="${ROOT_VALUE}"]`;
 const legacyRootSelector = `[${LEGACY_ROOT_ATTR}="${ROOT_VALUE}"]`;
-const SCREENSHOT_PIXEL_LIMIT = 20_000_000;
 
 /** Reads the metadata of an exported section, refusing a damaged artifact. */
 async function readMetadata(directory) {
@@ -82,7 +85,10 @@ export async function diff(options) {
   const beforeMetadata = await readMetadata(before);
   const afterMetadata = await readMetadata(after);
   const life = lifecycle(options.timeoutMs);
+  let evidenceStage;
   try {
+    if (options.evidenceDir)
+      evidenceStage = await stageOutput(options.evidenceDir);
     const beforeServer = await startStaticServer(before);
     life.add(beforeServer.close);
     const afterServer = await startStaticServer(after);
@@ -130,46 +136,42 @@ export async function diff(options) {
             await root.screenshot({ animations: "disabled", caret: "hide" }),
           );
         }
-        const left = PNG.sync.read(shots[0]);
-        const right = PNG.sync.read(shots[1]);
-        const width = Math.max(left.width, right.width);
-        const height = Math.max(left.height, right.height);
-        if (width * height > SCREENSHOT_PIXEL_LIMIT)
-          throw new UiportError(
-            "COMPARISON_TOO_LARGE",
-            "The comparison exceeds the 20 megapixel limit",
-          );
-        const sameSize =
-          left.width === right.width && left.height === right.height;
-        const buffer = (source) => {
-          if (sameSize) return source.data;
-          const target = new Uint8Array(width * height * 4);
-          const rowBytes = source.width * 4;
-          for (let y = 0; y < source.height; y += 1)
-            source.data.copy(
-              target,
-              y * width * 4,
-              y * rowBytes,
-              y * rowBytes + rowBytes,
-            );
-          return target;
-        };
-        const differentPixels = pixelmatch(
-          buffer(left),
-          buffer(right),
-          null,
-          width,
-          height,
-          { threshold: 0.1, includeAA: false },
+        const comparison = comparePngs(shots[0], shots[1], {
+          pixelThreshold: options.pixelThreshold,
+          createDiff: Boolean(evidenceStage),
+        });
+        const ratio = comparison.differenceRatio;
+        const heightDifference = Math.abs(
+          comparison.leftHeight - comparison.rightHeight,
         );
-        const ratio = differentPixels / (width * height);
+        const evidence = evidenceStage
+          ? await writeViewportEvidence(
+              browser,
+              evidenceStage.directory,
+              options.evidenceDir,
+              {
+                viewportName: viewport.name,
+                leftLabel: "Before",
+                rightLabel: "After",
+                leftBuffer: shots[0],
+                rightBuffer: shots[1],
+                diffBuffer: comparison.diffBuffer,
+                differenceRatio: ratio,
+                dimensionsText: comparison.sameSize
+                  ? `${comparison.leftWidth}x${comparison.leftHeight}`
+                  : `before ${comparison.leftWidth}x${comparison.leftHeight} vs after ${comparison.rightWidth}x${comparison.rightHeight}`,
+                statusLabel: ratio === 0 ? "IDENTICAL" : "DIFF",
+              },
+            )
+          : undefined;
         results.push({
           viewport: viewport.name,
           identical: ratio === 0,
-          differentPixels,
+          differentPixels: comparison.differentPixels,
           differenceRatio: ratio,
-          dimensionsMatch: sameSize,
-          heightDifference: Math.abs(left.height - right.height),
+          dimensionsMatch: comparison.sameSize,
+          heightDifference,
+          ...(evidence ? { evidence } : {}),
         });
       } finally {
         await context.close();
@@ -185,6 +187,11 @@ export async function diff(options) {
     );
     const changed = results.some((entry) => !entry.identical);
     const limitationsDiffer = added.length > 0 || removed.length > 0;
+    life.check();
+    if (evidenceStage) {
+      await evidenceStage.commit();
+      life.check();
+    }
     return {
       command: "diff",
       // Any difference leaves the result partial: a lost limitation is as
@@ -194,11 +201,17 @@ export async function diff(options) {
       after,
       browser: { selected, version: browser.version() },
       identical: !changed,
+      ...(options.evidenceDir
+        ? { evidenceDirectory: options.evidenceDir }
+        : {}),
       results,
       limitations: { added, removed },
       behavior: BEHAVIOR,
     };
+  } catch (error) {
+    throw life.failure() || error;
   } finally {
     await life.close();
+    await evidenceStage?.cleanup();
   }
 }

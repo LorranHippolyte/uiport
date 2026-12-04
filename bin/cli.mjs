@@ -43,6 +43,8 @@ Capture:
   --max-total-mb 100          Total resource download budget (0.001–500 MiB)
 Validate:
   --max-diff-ratio 0.02       Maximum differing pixels (0–1)
+  --pixel-threshold 0.1       Pixelmatch color threshold (0–1, also in diff)
+  --evidence-dir DIR          Save diff PNGs and comparison sheets (also in diff)
   --allow-external            Allow remote requests; result is not an offline check
 
 Exit codes: capture 0 = complete, 2 = partial, 1 = error.
