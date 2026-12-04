@@ -28,8 +28,11 @@ When the user asks for custom copy, logos, brand colors, or extra blocks ("like 
 
 ## 4. Verify the ported component
 
-Serve the project's route locally and run UIport validation against it (or against the extracted reference):
+Serve the project's route locally and compare it against the extracted UIport reference:
 
-- Check multiple viewports with `uiport validate` + `--evidence-dir`.
-- Open the generated `*-compare.png` sheets to confirm proportions, spacing, typography, and alignment.
+- **Direct route vs extracted artifact (`validate`)**: `validate` expects a live `--url` and a UIport-exported `--dir` containing `index.html` and UIport markers. Run:
+  `uiport validate --url "http://127.0.0.1:<port>/<route>" --selector "<ported-selector>" --dir ".uiport-tmp/<name>" --evidence-dir ".uiport-tmp/<name>-ported-evidence" --json`
+  (in the resulting `*-compare.png` sheet, `Source` is your local ported route and `Output` is the original extracted artifact).
+- **Or capture and `diff` both exports**: run `uiport capture --url "http://127.0.0.1:<port>/<route>" --selector "<ported-selector>" --out ".uiport-tmp/<name>-ported" --json`, then `uiport diff --before ".uiport-tmp/<name>" --after ".uiport-tmp/<name>-ported" --evidence-dir ".uiport-tmp/<name>-diff-evidence" --json`.
+- Open every generated `*-compare.png` sheet to confirm proportions, spacing, typography, and alignment across viewports.
 - Clean up `.uiport-tmp/` before delivering unless the user asked to keep the raw HTML/CSS export.

@@ -116,6 +116,7 @@ export async function writeViewportEvidence(
 <html>
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <style>
   * { box-sizing: border-box; }
   body {
@@ -178,6 +179,11 @@ export async function writeViewportEvidence(
     serviceWorkers: "block",
   });
   try {
+    await context.route("**/*", (route) =>
+      route.request().url().startsWith("data:")
+        ? route.continue()
+        : route.abort(),
+    );
     const page = await context.newPage();
     await page.setContent(html, { waitUntil: "load" });
     await page.evaluate(() =>

@@ -1,10 +1,10 @@
 # UIport support matrix
 
-This matrix describes the 0.1.x CLI line and was last verified against 0.1.5. It applies to every 0.1.x release unless a row says otherwise.
+This matrix describes the `0.1.x` CLI baseline together with unreleased `0.2.0` capabilities (`probe`, `--evidence-dir`, `--pixel-threshold`, `--pre-js`, `--pre-js-file`, `--reduced-motion`, `PRE_JS_FAILED`).
 
 UIport exports a rendered section or a selected whole page. It does not reconstruct a complete application backend or crawl a site. A successful capture is not a general proof of fidelity.
 
-| Capability | Scope in 0.1 | Evidence / limitation |
+| Capability | Scope | Evidence / limitation |
 |---|---|---|
 | DOM and original CSS | Supported for section containers and body/html roots | Original fixtures tested at four viewports; entire stylesheets retained conservatively |
 | Responsive CSS | Media queries retained | The first DOM is exported; an observed change in element structure at another viewport produces a limitation |
@@ -56,7 +56,7 @@ A failure carries a stable code and a hint: `USAGE_INVALID`, `BROWSER_NOT_FOUND`
 - Public HTTP(S) only; the tool imports no session of its own. A section that sits behind a login can be captured with `--storage-state FILE`, the session state file the browser itself produces. The file is read, used on the source page only, and never copied into the output; the export opens without it. The path of the file is not written to the artifact either.
 - Local development URLs are supported. The capture reuses its own navigation responses; fallback fetch does not import browser cookies.
 - Source JavaScript executes in the capture browser. The optional --omit-scripts mode is not a general-purpose sanitizer or sandbox for hostile websites.
-- Source style values and content remain in the HTML. Review artifacts before redistribution. The CLI redacts URL credentials, queries and fragments in resource diagnostics and operational errors and does not print source page content or form values. The path of a URL is kept, because it identifies the resource; a secret carried in a path segment is not masked, so avoid capturing an address that carries one.
+- Source style values and content remain in the HTML. Review artifacts before redistribution. The CLI redacts URL credentials, queries and fragments in resource diagnostics and operational errors and does not print form values or full page HTML; `probe` reports only sanitized visible candidate labels (excluding scripts, styles, hidden subtrees and textareas, with control characters stripped). The path of a URL is kept, because it identifies the resource; a secret carried in a path segment is not masked, so avoid capturing an address that carries one.
 - The exported DOM is the one captured at the first viewport. When the source changes the class or another attribute of an element across viewports without changing the element structure, the contextual custom property is expected to follow the export, but an observation that lands between the extraction and the measurement can bind it to the rule of another viewport. `validate` reports the consequence as a visual difference; when a section behaves this way, capture it at the viewport you intend to deliver.
 - Network/rendering differences, DOM changed by runtime, special CSS/HTML features and states not observed can still require manual work. No invented replacement effects.
 
@@ -66,4 +66,4 @@ Common partial-result codes: `SOURCE_RUNTIME_UNVERIFIED`, `SOURCE_RUNTIME_OMITTE
 
 ## Supported environments
 
-Node >=22.14; Node 24 LTS recommended. CI covers Linux (Node 22.14 and 24), macOS and Windows (Node 24). Browser installation uses the Playwright version pinned in the package. Chrome/Edge fallback is supported, but controlled visual comparisons are most repeatable with bundled Chromium. Firefox/WebKit and browser extension workflows are outside 0.1.
+Node >=22.14; Node 24 LTS recommended. CI covers Linux (Node 22.14 and 24), macOS and Windows (Node 24). Browser installation uses the Playwright version pinned in the package. Chrome/Edge fallback is supported, but controlled visual comparisons are most repeatable with bundled Chromium. Firefox/WebKit and browser extension workflows are outside this line.

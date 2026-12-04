@@ -49,10 +49,14 @@ async function dryRun(options) {
       ...(options.storageState ? { storageState: options.storageState } : {}),
     });
     const page = await context.newPage();
-    await page.goto(options.sourceUrl, {
-      waitUntil: "domcontentloaded",
-      timeout: Math.min(60000, options.timeoutMs),
-    });
+    await page
+      .goto(options.sourceUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: Math.min(60000, options.timeoutMs),
+      })
+      .catch((error) => {
+        throw life.failure() || navigationError(error, options.sourceUrl);
+      });
     await waitForPageStable(page, options.settleMs);
     await runPreJs(page, options.preJs, options.settleMs, life);
     // The check scrolls like the capture does, so a section that only appears

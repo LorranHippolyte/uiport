@@ -52,14 +52,36 @@ export async function probe(options) {
 
     let selectedInfo;
     if (options.selector) {
-      const root = page.locator(options.selector);
-      const count = await root.count();
-      if (count !== 1)
+      const check = await page.evaluate((sel) => {
+        try {
+          return { ok: true, count: document.querySelectorAll(sel).length };
+        } catch (error) {
+          return {
+            ok: false,
+            message: String(error?.message || "Invalid CSS selector"),
+          };
+        }
+      }, options.selector);
+      if (!check.ok)
         throw new UiportError(
-          count === 0 ? "SELECTOR_NOT_FOUND" : "SELECTOR_AMBIGUOUS",
-          `Selector must resolve to exactly one element; found ${count}`,
+          "USAGE_INVALID",
+          `Invalid CSS selector: ${options.selector}`,
         );
-      const rendered = await root.evaluate(measureRoot);
+      if (check.count !== 1)
+        throw new UiportError(
+          check.count === 0 ? "SELECTOR_NOT_FOUND" : "SELECTOR_AMBIGUOUS",
+          `Selector must resolve to exactly one element; found ${check.count}`,
+        );
+      const handle = await page.evaluateHandle(
+        (sel) => document.querySelector(sel),
+        options.selector,
+      );
+      let rendered;
+      try {
+        rendered = await handle.evaluate(measureRoot);
+      } finally {
+        await handle.dispose();
+      }
       selectedInfo = {
         selector: options.selector,
         visible: rendered.visible,

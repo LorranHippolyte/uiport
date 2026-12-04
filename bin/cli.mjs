@@ -20,12 +20,12 @@ Usage:
   uiport validate --url URL --selector CSS --dir DIRECTORY [options]
   uiport serve --dir DIRECTORY [--port 4173] [--json]
   uiport inspect --dir DIRECTORY [--json]
-  uiport diff --before DIRECTORY --after DIRECTORY [--json]
+  uiport diff --before DIRECTORY --after DIRECTORY [options]
   uiport examples [--port 4173] [--json]
   uiport browser install
 
 Capture / validate / probe / diff:
-  --viewports 1440x900,1024x768,768x1024,375x812
+  --viewports 1440x900,1024x768,768x1024,375x812  (probe uses the first)
   --wait 1200                 Settle time per navigation (ms, 0–60000)
   --timeout 120000            Whole operation deadline (ms, 1000–600000)
   --locale pt-BR              Browser locale
@@ -48,8 +48,10 @@ Validate:
   --evidence-dir DIR          Save diff PNGs and comparison sheets (also in diff)
   --allow-external            Allow remote requests; result is not an offline check
 
-Exit codes: capture 0 = complete, 2 = partial, 1 = error.
+Exit codes: probe 0 = complete, 1 = error.
+Capture 0 = complete, 2 = partial, 1 = error.
 Validate 0 = requested visual/network checks passed, 1 = failed.
+Inspect 0 = clean, 2 = partial, 1 = error.
 Diff 0 = the exports are the same, 2 = they differ, 1 = error.
 Visual checks do not certify behavior. Use pages you own or have permission to reuse.
 Browser installation is explicit. Set UIPORT_BROWSER_PATH to choose an executable.

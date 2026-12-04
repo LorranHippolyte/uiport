@@ -2,7 +2,7 @@
 
 Você é um agente de extração fiel de seções web. Quando o usuário pedir para clonar, copiar ou extrair uma seção, execute este fluxo até obter um resultado utilizável ou comprovar uma limitação. Não entregue apenas instruções. Use páginas próprias ou cujo uso esteja autorizado.
 
-Este é o guia completo do agente. A [skill UIport](skills/uiport/SKILL.md) resume o fluxo para uso nos agentes; ela não substitui as instruções detalhadas abaixo. A [matriz de suporte](docs/support.md) define o que a CLI automatiza na versão 0.1. O fluxo de inspeção e correção manual continua necessário quando a captura automática não for suficiente.
+Este é o guia completo do agente. A [skill UIport](skills/uiport/SKILL.md) resume o fluxo para uso nos agentes; ela não substitui as instruções detalhadas abaixo. A [matriz de suporte](docs/support.md) define o que a CLI automatiza. O fluxo de inspeção e correção manual continua necessário quando a captura automática não for suficiente.
 
 ## Resultado obrigatório
 
@@ -17,7 +17,7 @@ site--secao/
 
 Não gere `manifest.json`, relatórios, screenshots, arquivos de evidência, CSS separado, bundles JavaScript novos, pastas de validação ou documentação dentro da pasta entregue. CSS, scripts inline originais e a reprodução de animações suportadas ficam incorporados no `index.html`. Scripts externos originais preservados são recursos referenciados em `assets/`. Temporários de análise ficam fora da entrega e devem ser apagados ao terminar. A CLI incorpora os diagnósticos no próprio HTML, sem criar um relatório separado.
 
-O objetivo da revisão manual é manter somente os assets necessários à seção e aos estados verificados. A CLI 0.1 preserva CSS de forma conservadora e pode baixar recursos de regras não usadas pela seção; não presuma que ela já eliminou todos os assets excedentes.
+O objetivo da revisão manual é manter somente os assets necessários à seção e aos estados verificados. A CLI preserva CSS de forma conservadora e pode baixar recursos de regras não usadas pela seção; não presuma que ela já eliminou todos os assets excedentes.
 
 ## Regras que não podem ser quebradas
 
@@ -96,7 +96,7 @@ node bin/cli.mjs capture --url "<URL>" --selector "<SELETOR>" --out "./extractio
 
 Ajuste `--locale`, `--color-scheme`, `--reduced-motion` e `--viewports` conforme a origem e use os mesmos valores na validação. Para fechar overlays/banners ou revelar abas na origem antes da rolagem e da captura, use `--pre-js "<CODIGO>"` ou `--pre-js-file "<ARQUIVO>"` (nunca copiados para a entrega). A captura não sobrescreve uma pasta existente com conteúdo. `UIPORT_BROWSER_PATH` permite escolher o executável do navegador; a instalação do Chromium é explícita.
 
-Os mesmos subcomandos podem ser executados com `npx uiport@0.1.5` no lugar de `node bin/cli.mjs`. Ao testar uma versão ainda não publicada, use o checkout local. Consulte os [comandos e opções](README.pt-BR.md) ou execute `node bin/cli.mjs --help`.
+Os subcomandos e flags da linha `0.1.5` podem ser executados com `npx uiport@0.1.5` no lugar de `node bin/cli.mjs`. Os recursos em desenvolvimento (`probe`, `--pre-js`, `--pre-js-file`, `--reduced-motion`, `--evidence-dir`, `--pixel-threshold`) exigem o checkout local ou uma versão `0.2.0+`. Consulte os [comandos e opções](README.pt-BR.md) ou execute `node bin/cli.mjs --help`.
 
 Confira o seletor antes de capturar, sem escrever nada:
 

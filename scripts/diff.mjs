@@ -106,9 +106,12 @@ export async function diff(options) {
         reducedMotion: options.reducedMotion,
         serviceWorkers: "block",
       });
+      let shots;
+      let comparison;
       try {
         const page = await context.newPage();
-        const shots = [];
+        page.setDefaultTimeout(10000);
+        shots = [];
         for (const server of [beforeServer, afterServer]) {
           await page.goto(`${server.url}/index.html`, {
             waitUntil: "domcontentloaded",
@@ -127,7 +130,12 @@ export async function diff(options) {
           // The size is checked before the screenshot, so an oversized section
           // is refused instead of being rendered and decoded first.
           const box = await root.boundingBox();
-          if (box && box.width * box.height > SCREENSHOT_PIXEL_LIMIT)
+          if (!box || box.width <= 0 || box.height <= 0)
+            throw new UiportError(
+              "ARTIFACT_DAMAGED",
+              "An exported section does not render a visible box",
+            );
+          if (box.width * box.height > SCREENSHOT_PIXEL_LIMIT)
             throw new UiportError(
               "COMPARISON_TOO_LARGE",
               "The section exceeds the 20 megapixel comparison limit",
@@ -136,46 +144,48 @@ export async function diff(options) {
             await root.screenshot({ animations: "disabled", caret: "hide" }),
           );
         }
-        const comparison = comparePngs(shots[0], shots[1], {
+        comparison = comparePngs(shots[0], shots[1], {
           pixelThreshold: options.pixelThreshold,
           createDiff: Boolean(evidenceStage),
-        });
-        const ratio = comparison.differenceRatio;
-        const heightDifference = Math.abs(
-          comparison.leftHeight - comparison.rightHeight,
-        );
-        const evidence = evidenceStage
-          ? await writeViewportEvidence(
-              browser,
-              evidenceStage.directory,
-              options.evidenceDir,
-              {
-                viewportName: viewport.name,
-                leftLabel: "Before",
-                rightLabel: "After",
-                leftBuffer: shots[0],
-                rightBuffer: shots[1],
-                diffBuffer: comparison.diffBuffer,
-                differenceRatio: ratio,
-                dimensionsText: comparison.sameSize
-                  ? `${comparison.leftWidth}x${comparison.leftHeight}`
-                  : `before ${comparison.leftWidth}x${comparison.leftHeight} vs after ${comparison.rightWidth}x${comparison.rightHeight}`,
-                statusLabel: ratio === 0 ? "IDENTICAL" : "DIFF",
-              },
-            )
-          : undefined;
-        results.push({
-          viewport: viewport.name,
-          identical: ratio === 0,
-          differentPixels: comparison.differentPixels,
-          differenceRatio: ratio,
-          dimensionsMatch: comparison.sameSize,
-          heightDifference,
-          ...(evidence ? { evidence } : {}),
         });
       } finally {
         await context.close();
       }
+      const ratio = comparison.differenceRatio;
+      const heightDifference = Math.abs(
+        comparison.leftHeight - comparison.rightHeight,
+      );
+      const identical = comparison.sameSize && ratio === 0;
+      const evidence = evidenceStage
+        ? await writeViewportEvidence(
+            browser,
+            evidenceStage.directory,
+            options.evidenceDir,
+            {
+              viewportName: viewport.name,
+              leftLabel: "Before",
+              rightLabel: "After",
+              leftBuffer: shots[0],
+              rightBuffer: shots[1],
+              diffBuffer: comparison.diffBuffer,
+              differenceRatio: ratio,
+              dimensionsText: comparison.sameSize
+                ? `${comparison.leftWidth}x${comparison.leftHeight}`
+                : `before ${comparison.leftWidth}x${comparison.leftHeight} vs after ${comparison.rightWidth}x${comparison.rightHeight}`,
+              statusLabel: identical ? "IDENTICAL" : "DIFF",
+            },
+          )
+        : undefined;
+      results.push({
+        viewport: viewport.name,
+        identical,
+        differentPixels: comparison.differentPixels,
+        differenceRatio: ratio,
+        dimensionsMatch: comparison.sameSize,
+        heightDifference,
+        pixelThreshold: options.pixelThreshold,
+        ...(evidence ? { evidence } : {}),
+      });
     }
     const added = difference(
       afterMetadata.limitations || [],
@@ -188,10 +198,7 @@ export async function diff(options) {
     const changed = results.some((entry) => !entry.identical);
     const limitationsDiffer = added.length > 0 || removed.length > 0;
     life.check();
-    if (evidenceStage) {
-      await evidenceStage.commit();
-      life.check();
-    }
+    if (evidenceStage) await evidenceStage.commit();
     return {
       command: "diff",
       // Any difference leaves the result partial: a lost limitation is as

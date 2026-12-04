@@ -397,67 +397,143 @@ export function extractSection({
  * declared/loaded fonts, visual libraries, canvases and animations.
  */
 export function probePage({ selector }) {
+  const elProto = Element.prototype;
+  const docProto = Object.getPrototypeOf(document);
+  const protoGetter = (proto, prop) => {
+    for (let p = proto; p; p = Object.getPrototypeOf(p)) {
+      const desc = Object.getOwnPropertyDescriptor(p, prop);
+      if (desc?.get) return desc.get;
+    }
+    return null;
+  };
+  const protoMethod = (proto, prop) => {
+    for (let p = proto; p; p = Object.getPrototypeOf(p)) {
+      const desc = Object.getOwnPropertyDescriptor(p, prop);
+      if (typeof desc?.value === "function") return desc.value;
+    }
+    return null;
+  };
+
+  const idGetter = protoGetter(elProto, "id");
+  const tagGetter = protoGetter(elProto, "tagName");
+  const classListGetter = protoGetter(elProto, "classList");
+  const childrenGetter = protoGetter(elProto, "children");
+  const prevSibGetter = protoGetter(elProto, "previousElementSibling");
+  const parentElGetter = protoGetter(elProto, "parentElement");
+  const nodeTypeGetter = protoGetter(elProto, "nodeType");
+  const childNodesGetter = protoGetter(elProto, "childNodes");
+  const nodeValueGetter = protoGetter(elProto, "nodeValue");
+  const shadowRootGetter = protoGetter(elProto, "shadowRoot");
+
+  const getAttr = (el, name) => elProto.getAttribute.call(el, name);
+  const hasAttr = (el, name) => elProto.hasAttribute.call(el, name);
+  const qsa = (el, sel) => elProto.querySelectorAll.call(el, sel);
+  const qs = (el, sel) => elProto.querySelector.call(el, sel);
+  const rectOf = (el) => elProto.getBoundingClientRect.call(el);
+  const idOf = (el) => idGetter.call(el);
+  const tagOf = (el) => String(tagGetter.call(el) || "").toUpperCase();
+  const classListOf = (el) => classListGetter.call(el);
+  const childrenOf = (el) => childrenGetter.call(el);
+  const prevSiblingOf = (el) => prevSibGetter.call(el);
+  const parentOf = (el) => parentElGetter.call(el);
+  const nodeTypeOf = (node) => nodeTypeGetter.call(node);
+  const childNodesOf = (node) => childNodesGetter.call(node);
+  const nodeValueOf = (node) => nodeValueGetter.call(node);
+  const shadowRootOf = (el) =>
+    shadowRootGetter ? shadowRootGetter.call(el) : el.shadowRoot;
+
+  const docQsaFn = protoMethod(docProto, "querySelectorAll");
+  const docQsFn = protoMethod(docProto, "querySelector");
+  const docQsa = (sel) => docQsaFn.call(document, sel);
+  const docQs = (sel) => docQsFn.call(document, sel);
+  const docBody = protoGetter(docProto, "body")?.call(document) || null;
+  const docEl =
+    protoGetter(docProto, "documentElement")?.call(document) || null;
+  const docScripts = protoGetter(docProto, "scripts")?.call(document) || [];
+  const docSheets = protoGetter(docProto, "styleSheets")?.call(document) || [];
+  const docAdopted =
+    protoGetter(docProto, "adoptedStyleSheets")?.call(document) || [];
+  const docFonts = protoGetter(docProto, "fonts")?.call(document) || [];
+
   const isUnique = (candidate) => {
     if (!candidate) return false;
     try {
-      return document.querySelectorAll(candidate).length === 1;
+      return docQsa(candidate).length === 1;
     } catch {
       return false;
     }
   };
 
   const escapeAttr = (value) =>
-    String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    String(value).replace(
+      // eslint-disable-next-line no-control-regex
+      /[\u0000-\u001f\u007f-\u009f"\\]/g,
+      (ch) => {
+        if (ch === "\\" || ch === '"') return `\\${ch}`;
+        return `\\${ch.codePointAt(0).toString(16)} `;
+      },
+    );
+
+  const sanitizeText = (value) =>
+    String(value || "")
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
   const isGeneratedClass = (name) =>
-    /^(css-|sc-|jsx-|_|[a-z]+-[a-f0-9]{5,})/i.test(name) ||
+    /^(?:css-|sc-|jsx-|_|[a-z]+-(?=.*[0-9])[a-f0-9]{5,}$)/i.test(name) ||
     /[:[\]/]/.test(name);
 
   const uniqueSelector = (element) => {
-    const tag = element.tagName.toLowerCase();
-    if (element.id) {
-      const byId = `#${CSS.escape(element.id)}`;
+    const tag = tagOf(element).toLowerCase();
+    const elId = idOf(element);
+    if (elId) {
+      const byId = `#${CSS.escape(elId)}`;
       if (isUnique(byId)) return byId;
     }
     for (const attr of ["data-testid", "data-section"]) {
-      const val = element.getAttribute(attr);
+      const val = getAttr(element, attr);
       if (val) {
         const byAttr = `${tag}[${attr}="${escapeAttr(val)}"]`;
         if (isUnique(byAttr)) return byAttr;
       }
     }
-    for (const cls of element.classList || []) {
+    for (const cls of classListOf(element) || []) {
       if (isGeneratedClass(cls)) continue;
       const byClass = `${tag}.${CSS.escape(cls)}`;
       if (isUnique(byClass)) return byClass;
     }
     const parts = [];
     let cur = element;
-    while (cur && cur.nodeType === 1) {
-      if (cur === document.body) {
+    while (cur && nodeTypeOf(cur) === 1) {
+      if (cur === docBody) {
         parts.unshift("body");
         break;
       }
-      if (cur === document.documentElement) {
+      if (cur === docEl) {
         parts.unshift("html");
         break;
       }
-      if (cur.id && isUnique(`#${CSS.escape(cur.id)}`)) {
-        parts.unshift(`#${CSS.escape(cur.id)}`);
+      const curId = idOf(cur);
+      if (curId && isUnique(`#${CSS.escape(curId)}`)) {
+        parts.unshift(`#${CSS.escape(curId)}`);
         break;
       }
-      const curTag = cur.tagName.toLowerCase();
-      const parent = cur.parentElement;
+      const curTagUpper = tagOf(cur);
+      const curTag = curTagUpper.toLowerCase();
+      const parent = parentOf(cur);
       const sameTagCount = parent
-        ? [...parent.children].filter((child) => child.tagName === cur.tagName)
-            .length
+        ? [...childrenOf(parent)].filter(
+            (child) => tagOf(child) === curTagUpper,
+          ).length
         : 1;
       if (sameTagCount > 1) {
         let index = 1;
-        let sib = cur.previousElementSibling;
+        let sib = prevSiblingOf(cur);
         while (sib) {
-          if (sib.tagName === cur.tagName) index++;
-          sib = sib.previousElementSibling;
+          if (tagOf(sib) === curTagUpper) index++;
+          sib = prevSiblingOf(sib);
         }
         parts.unshift(`${curTag}:nth-of-type(${index})`);
       } else {
@@ -477,8 +553,8 @@ export function probePage({ selector }) {
     )
       return false;
     if (
-      element.checkVisibility &&
-      !element.checkVisibility({
+      elProto.checkVisibility &&
+      !elProto.checkVisibility.call(element, {
         checkOpacity: true,
         checkVisibilityCSS: true,
       })
@@ -487,15 +563,47 @@ export function probePage({ selector }) {
     return true;
   };
 
+  const skipTextTags = new Set([
+    "HEAD",
+    "SCRIPT",
+    "STYLE",
+    "NOSCRIPT",
+    "TEMPLATE",
+    "TEXTAREA",
+  ]);
+  const visibleText = (root) => {
+    const chunks = [];
+    const walk = (node) => {
+      const type = nodeTypeOf(node);
+      if (type === 3) {
+        const text = nodeValueOf(node);
+        if (text && text.trim()) chunks.push(text);
+        return;
+      }
+      if (type !== 1) return;
+      if (skipTextTags.has(tagOf(node))) return;
+      if (hasAttr(node, "hidden") || getAttr(node, "aria-hidden") === "true")
+        return;
+      const style = getComputedStyle(node);
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        Number(style.opacity) <= 0
+      )
+        return;
+      for (const child of childNodesOf(node)) walk(child);
+    };
+    walk(root);
+    return sanitizeText(chunks.join(" "));
+  };
+
   const candidateNodes = new Set();
-  for (const el of document.querySelectorAll(
-    "header, nav, main, section, article, aside, footer",
-  ))
+  for (const el of docQsa("header, nav, main, section, article, aside, footer"))
     candidateNodes.add(el);
-  if (document.body)
-    for (const child of document.body.children) candidateNodes.add(child);
-  const main = document.querySelector("main");
-  if (main) for (const child of main.children) candidateNodes.add(child);
+  if (docBody)
+    for (const child of childrenOf(docBody)) candidateNodes.add(child);
+  const main = docQs("main");
+  if (main) for (const child of childrenOf(main)) candidateNodes.add(child);
 
   const ignoredTags = new Set([
     "HEAD",
@@ -505,31 +613,35 @@ export function probePage({ selector }) {
     "TEMPLATE",
     "META",
     "LINK",
+    "BASE",
+    "IFRAME",
+    "OBJECT",
+    "EMBED",
   ]);
   const candidates = [...candidateNodes]
-    .filter((el) => !ignoredTags.has(el.tagName))
-    .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+    .filter((el) => !ignoredTags.has(tagOf(el)))
+    .map((el) => ({ el, rect: rectOf(el) }))
     .filter(
       ({ el, rect }) => rect.width >= 120 && rect.height >= 40 && isVisible(el),
     )
     .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left)
     .slice(0, 15)
     .map(({ el, rect }) => {
-      const rawLabel =
-        el.getAttribute("aria-label") ||
-        el.querySelector("h1, h2, h3")?.textContent ||
-        el.textContent ||
-        "";
-      const cleanLabel = rawLabel.replace(/\s+/g, " ").trim();
+      const elTag = tagOf(el);
+      const aria = sanitizeText(getAttr(el, "aria-label"));
+      const heading = aria
+        ? ""
+        : [...qsa(el, "h1, h2, h3")].map(visibleText).find(Boolean) || "";
+      const cleanLabel = aria || heading || visibleText(el);
       const label =
         cleanLabel.length > 80 ? `${cleanLabel.slice(0, 77)}...` : cleanLabel;
       const hasShadowDom =
-        Boolean(el.shadowRoot) ||
-        [...el.querySelectorAll("*")].some((node) => Boolean(node.shadowRoot));
+        Boolean(shadowRootOf(el)) ||
+        [...qsa(el, "*")].some((node) => Boolean(shadowRootOf(node)));
       return {
         selector: uniqueSelector(el),
-        tag: el.tagName.toLowerCase(),
-        id: el.id || null,
+        tag: elTag.toLowerCase(),
+        id: idOf(el) || null,
         label,
         box: {
           x: Math.round(rect.left),
@@ -537,23 +649,25 @@ export function probePage({ selector }) {
           width: Math.round(rect.width),
           height: Math.round(rect.height),
         },
-        elements: el.querySelectorAll("*").length + 1,
+        elements: qsa(el, "*").length + 1,
         features: {
-          canvas: Boolean(el.querySelector("canvas")),
-          iframe: Boolean(el.querySelector("iframe, object, embed")),
-          video: Boolean(el.querySelector("video")),
+          canvas: elTag === "CANVAS" || Boolean(qs(el, "canvas")),
+          iframe:
+            ["IFRAME", "OBJECT", "EMBED"].includes(elTag) ||
+            Boolean(qs(el, "iframe, object, embed")),
+          video: elTag === "VIDEO" || Boolean(qs(el, "video")),
           shadowDom: hasShadowDom,
         },
       };
     });
 
-  const scope = selector ? document.querySelector(selector) : document.body;
+  const scope = selector ? docQs(selector) : docBody;
 
   const fontMap = new Map();
-  for (const face of document.fonts || []) {
-    const family = String(face.family || "")
-      .replace(/^['"]|['"]$/g, "")
-      .trim();
+  for (const face of docFonts) {
+    const family = sanitizeText(
+      String(face.family || "").replace(/^['"]|['"]$/g, ""),
+    );
     if (!family) continue;
     let entry = fontMap.get(family);
     if (!entry) {
@@ -571,7 +685,7 @@ export function probePage({ selector }) {
       styles: [...entry.styles].sort(),
       loaded: entry.loaded,
     }))
-    .sort((a, b) => a.family.localeCompare(b.family));
+    .sort((a, b) => (a.family < b.family ? -1 : a.family > b.family ? 1 : 0));
 
   const libraries = new Set();
   const scriptChecks = [
@@ -582,13 +696,13 @@ export function probePage({ selector }) {
     ["pixi", /pixi/i],
     ["lottie", /lottie/i],
     ["lenis", /lenis/i],
-    ["aos", /aos(?:\.|\/|-)/i],
+    ["aos", /(?:^|[/._-])aos(?:\.|\/|-)/i],
     ["swiper", /swiper/i],
     ["splide", /splide/i],
     ["anime", /anime(?:\.min)?\.js/i],
     ["webflow", /webflow/i],
   ];
-  for (const script of document.scripts) {
+  for (const script of docScripts) {
     if (!script.src) continue;
     for (const [name, pattern] of scriptChecks)
       if (pattern.test(script.src)) libraries.add(name);
@@ -616,33 +730,33 @@ export function probePage({ selector }) {
       if (check()) libraries.add(name);
     } catch {}
   }
-  if (document.querySelector("[data-framer-appear-id]"))
-    libraries.add("framer-motion");
+  if (docQs("[data-framer-appear-id]")) libraries.add("framer-motion");
   if (
-    document.documentElement.hasAttribute("data-wf-page") ||
-    document.documentElement.hasAttribute("data-wf-site")
+    docEl &&
+    (hasAttr(docEl, "data-wf-page") || hasAttr(docEl, "data-wf-site"))
   )
     libraries.add("webflow");
-  if (document.querySelector("[data-aos]")) libraries.add("aos");
-  if (document.querySelector("lottie-player, dotlottie-player"))
-    libraries.add("lottie");
+  if (docQs("[data-aos]")) libraries.add("aos");
+  if (docQs("lottie-player, dotlottie-player")) libraries.add("lottie");
 
-  const canvases = [...(scope || document).querySelectorAll("canvas")].map(
-    (canvas) => {
-      const rect = canvas.getBoundingClientRect();
-      return {
-        selector: uniqueSelector(canvas),
-        width: canvas.width,
-        height: canvas.height,
-        cssWidth: Math.round(rect.width),
-        cssHeight: Math.round(rect.height),
-      };
-    },
-  );
+  const canvasSet = new Set();
+  if (scope && tagOf(scope) === "CANVAS") canvasSet.add(scope);
+  for (const canvas of scope ? qsa(scope, "canvas") : docQsa("canvas"))
+    canvasSet.add(canvas);
+  const canvases = [...canvasSet].map((canvas) => {
+    const rect = rectOf(canvas);
+    return {
+      selector: uniqueSelector(canvas),
+      width: canvas.width,
+      height: canvas.height,
+      cssWidth: Math.round(rect.width),
+      cssHeight: Math.round(rect.height),
+    };
+  });
 
   const rawAnimations =
-    scope && scope.getAnimations
-      ? scope.getAnimations({ subtree: true })
+    scope && elProto.getAnimations
+      ? elProto.getAnimations.call(scope, { subtree: true })
       : document.getAnimations();
   let cssAnimation = 0;
   let cssTransition = 0;
@@ -667,7 +781,7 @@ export function probePage({ selector }) {
       else if (rule.cssRules) countKeyframes(rule.cssRules);
     }
   };
-  for (const sheet of document.styleSheets) {
+  for (const sheet of [...docSheets, ...docAdopted]) {
     try {
       countKeyframes(sheet.cssRules);
     } catch {

@@ -33,7 +33,7 @@ npx uiport serve --dir ./my-section
 npx uiport validate --url "https://your-site.example" --selector "#hero" --dir ./my-section --evidence-dir ./my-section-evidence
 ```
 
-For repeated use: `npm install -g uiport`, then `uiport --help`. Pin a version with `npx uiport@<version>` when you need repeatable captures (`npx uiport@0.1.5` for the current published release, or run unreleased features from source below).
+For repeated use: `npm install -g uiport`, then `uiport --help`. Pin a version with `npx uiport@<version>` when you need repeatable captures (`0.1.5` is the current published npm release; `probe`, `--evidence-dir`, `--pixel-threshold`, `--pre-js`, `--pre-js-file` and `--reduced-motion` are part of the upcoming `0.2.0` release and can be run from source below).
 
 ## Use with a coding agent
 
@@ -102,7 +102,7 @@ Open `http://127.0.0.1:4174`. The second example, `examples/css-motion`, uses se
 | `browser install` | Install Chromium matched to the bundled Playwright version |
 | `--help` / `--version` | Inspect the CLI without starting a browser |
 
-`probe`, `capture`, `validate` and `diff` share `--viewports`, `--wait`, `--timeout`, `--locale`, `--color-scheme`, `--reduced-motion` and `--json`. `probe`, `capture` and `validate` also share `--max-scroll-steps`, `--storage-state`, `--pre-js` and `--pre-js-file`. `validate` and `diff` share `--evidence-dir` and `--pixel-threshold`. `capture --dry-run` checks one selector against the page and writes nothing.
+`probe`, `capture`, `validate` and `diff` share `--viewports` (`probe` uses the first viewport), `--wait`, `--timeout`, `--locale`, `--color-scheme`, `--reduced-motion` and `--json`. `probe`, `capture` and `validate` also share `--max-scroll-steps`, `--storage-state`, `--pre-js` and `--pre-js-file`. `validate` and `diff` share `--evidence-dir` and `--pixel-threshold`. `capture --dry-run` checks one selector against the page and writes nothing.
 
 - **Authenticated sections (`--storage-state FILE`):** pass the session state file produced by Playwright/your browser. UIport reads it for the source page only and never copies it or writes its path to the output.
 - **Source setup (`--pre-js CODE` / `--pre-js-file FILE`):** run JS on the source page before scrolling/capture to close cookie overlays or open tabs (up to 256 KiB; never copied to output; failures emit `PRE_JS_FAILED`).
@@ -110,7 +110,7 @@ Open `http://127.0.0.1:4174`. The second example, `examples/css-motion`, uses se
 - **Resource budgets:** 20 MiB per file and 100 MiB total (`--max-resource-mb`, `--max-total-mb`), reusing fresh browser responses first and falling back to HTTP fetch (15 s request deadline). Budgets bound retained response bytes and exported downloads, not Playwright's full browser memory.
 - **Browser selection:** set `UIPORT_BROWSER_PATH` to choose an executable explicitly; otherwise UIport tries bundled Chromium, then installed Chrome and Edge.
 
-### Read the result
+## Read the result
 
 - **Capture exit 0:** artifact produced with no known reported limitations (not a guarantee of full behavioral equivalence).
 - **Capture exit 2:** artifact produced with explicit `limitations`. Read them before using it.

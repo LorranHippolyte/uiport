@@ -33,7 +33,7 @@ npx uiport serve --dir ./minha-secao
 npx uiport validate --url "https://seu-site.example" --selector "#hero" --dir ./minha-secao --evidence-dir ./minha-secao-evidence
 ```
 
-Para uso frequente: `npm install -g uiport`, depois `uiport --help`. Fixe uma versão com `npx uiport@<versao>` quando precisar reproduzir capturas (`npx uiport@0.1.5` para a versão publicada atual, ou rode os recursos em desenvolvimento direto do repositório abaixo).
+Para uso frequente: `npm install -g uiport`, depois `uiport --help`. Fixe uma versão com `npx uiport@<versao>` quando precisar reproduzir capturas (`0.1.5` é a versão publicada atual no npm; `probe`, `--evidence-dir`, `--pixel-threshold`, `--pre-js`, `--pre-js-file` e `--reduced-motion` fazem parte da próxima versão `0.2.0` e já podem ser testados pelo repositório abaixo).
 
 ## Usar com agentes de código
 
@@ -102,7 +102,7 @@ Abra `http://127.0.0.1:4174`. O segundo exemplo, `examples/css-motion`, usa o se
 | `browser install` | Instala Chromium compatível com a versão de Playwright do pacote |
 | `--help` / `--version` | Mostra ajuda ou versão sem abrir navegador |
 
-`probe`, `capture`, `validate` e `diff` aceitam `--viewports`, `--wait`, `--timeout`, `--locale`, `--color-scheme`, `--reduced-motion` e `--json`. `probe`, `capture` e `validate` também aceitam `--max-scroll-steps`, `--storage-state`, `--pre-js` e `--pre-js-file`. `validate` e `diff` aceitam `--evidence-dir` e `--pixel-threshold`. `capture --dry-run` confere o seletor na página sem escrever nada.
+`probe`, `capture`, `validate` e `diff` aceitam `--viewports` (`probe` usa o primeiro viewport), `--wait`, `--timeout`, `--locale`, `--color-scheme`, `--reduced-motion` e `--json`. `probe`, `capture` e `validate` também aceitam `--max-scroll-steps`, `--storage-state`, `--pre-js` e `--pre-js-file`. `validate` e `diff` aceitam `--evidence-dir` e `--pixel-threshold`. `capture --dry-run` confere o seletor na página sem escrever nada.
 
 - **Seções atrás de login (`--storage-state FILE`):** passe o arquivo de estado de sessão gerado pelo Playwright/navegador. O UIport o lê apenas na página de origem e nunca o copia nem grava seu caminho na saída.
 - **Preparação da origem (`--pre-js CODE` / `--pre-js-file FILE`):** executa JS somente na página de origem antes da rolagem e captura para fechar banners de cookies ou abrir abas (até 256 KiB; nunca copiado para a saída; falhas emitem `PRE_JS_FAILED`).

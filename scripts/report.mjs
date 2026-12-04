@@ -82,11 +82,17 @@ export function report(result) {
       // The pixels are only the reason when the pixels are the reason.
       if (visual.pass === false)
         lines.push(
-          `  ! ${entry.viewport} — ${(visual.differenceRatio * 100).toFixed(1)}% of the pixels differ (limit ${(visual.maximumDifferenceRatio * 100).toFixed(0)}%)`,
+          visual.dimensionsMatch === false
+            ? `  ! ${entry.viewport} — dimensions do not match; ${(visual.differenceRatio * 100).toFixed(1)}% of the pixels differ (limit ${(visual.maximumDifferenceRatio * 100).toFixed(0)}%)`
+            : `  ! ${entry.viewport} — ${(visual.differenceRatio * 100).toFixed(1)}% of the pixels differ (limit ${(visual.maximumDifferenceRatio * 100).toFixed(0)}%)`,
         );
       if (entry.network && entry.network.pass === false)
         lines.push(
           `  ! ${entry.viewport} — the exported page made a request it could not satisfy`,
+        );
+      if (entry.scrollLimited)
+        lines.push(
+          `  ! ${entry.viewport} — lazy-loading scroll reached its limit (--max-scroll-steps)`,
         );
       for (const error of entry.errors || []) lines.push(`    ${error}`);
       for (const url of entry.network?.failedRequests || [])
@@ -165,8 +171,14 @@ export function report(result) {
     );
     lines.push(`  canvases: ${result.canvases?.length ?? 0}`);
     const anim = result.animations || {};
+    const extraAnim = [
+      anim.scrollDriven ? `${anim.scrollDriven} scroll-driven` : "",
+      anim.unreadableStylesheets
+        ? `${anim.unreadableStylesheets} unreadable stylesheet(s)`
+        : "",
+    ].filter(Boolean);
     lines.push(
-      `  animations: ${anim.total ?? 0} active (${anim.cssAnimation ?? 0} css, ${anim.cssTransition ?? 0} transition, ${anim.waapi ?? 0} waapi, ${anim.keyframes ?? 0} @keyframes)`,
+      `  animations: ${anim.total ?? 0} active (${anim.cssAnimation ?? 0} css, ${anim.cssTransition ?? 0} transition, ${anim.waapi ?? 0} waapi, ${anim.keyframes ?? 0} @keyframes${extraAnim.length ? `, ${extraAnim.join(", ")}` : ""})`,
     );
     if (result.scrollLimited)
       lines.push(

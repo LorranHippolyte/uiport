@@ -1,8 +1,12 @@
 // @ts-check
+import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { TextDecoder } from "node:util";
 import { UiportError } from "./errors.mjs";
-import { isSameOrWithin } from "./lib.mjs";
+import { canonicalPath, isSameOrWithin } from "./lib.mjs";
+
+const PRE_JS_MAX_BYTES = 256 * 1024;
 
 export const common = ["json", "help", "version"];
 export const browserOptions = [
@@ -170,35 +174,74 @@ async function readPreJs(codeArg, fileArg) {
   if (typeof codeArg === "string") {
     if (!codeArg.trim())
       throw new UiportError("USAGE_INVALID", "--pre-js must not be empty");
+    if (Buffer.byteLength(codeArg, "utf8") > PRE_JS_MAX_BYTES)
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--pre-js exceeds the 256 KiB limit",
+      );
     return codeArg;
   }
   if (typeof fileArg === "string") {
     const file = path.resolve(fileArg);
-    let stat;
+    /** @type {import('node:fs/promises').FileHandle | undefined} */
+    let handle;
+    let buffer;
+    let total = 0;
     try {
-      stat = await fs.stat(file);
-    } catch {
+      handle = await fs.open(
+        file,
+        fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK || 0),
+      );
+      const stat = await handle.stat();
+      if (!stat.isFile())
+        throw new UiportError(
+          "USAGE_INVALID",
+          "The --pre-js-file could not be read",
+        );
+      if (stat.size > PRE_JS_MAX_BYTES)
+        throw new UiportError(
+          "USAGE_INVALID",
+          "--pre-js-file exceeds the 256 KiB limit",
+        );
+      buffer = Buffer.allocUnsafe(PRE_JS_MAX_BYTES + 1);
+      while (total <= PRE_JS_MAX_BYTES) {
+        const { bytesRead } = await handle.read(
+          buffer,
+          total,
+          PRE_JS_MAX_BYTES + 1 - total,
+          null,
+        );
+        if (bytesRead === 0) break;
+        total += bytesRead;
+      }
+    } catch (error) {
+      if (error instanceof UiportError) throw error;
       throw new UiportError(
         "USAGE_INVALID",
-        `The --pre-js-file could not be read: ${file}`,
+        "The --pre-js-file could not be read",
+        { cause: error },
       );
+    } finally {
+      await handle?.close().catch(() => {});
     }
-    if (!stat.isFile())
-      throw new UiportError(
-        "USAGE_INVALID",
-        `The --pre-js-file could not be read: ${file}`,
-      );
-    if (stat.size > 256 * 1024)
+    if (total > PRE_JS_MAX_BYTES)
       throw new UiportError(
         "USAGE_INVALID",
         "--pre-js-file exceeds the 256 KiB limit",
       );
-    const text = await fs.readFile(file, "utf8");
-    if (!text.trim())
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(
+        buffer.subarray(0, total),
+      );
+    } catch {
       throw new UiportError(
         "USAGE_INVALID",
-        `The --pre-js-file is empty: ${file}`,
+        "--pre-js-file must be valid UTF-8",
       );
+    }
+    if (!text.trim())
+      throw new UiportError("USAGE_INVALID", "The --pre-js-file is empty");
     return text;
   }
   return undefined;
@@ -206,6 +249,11 @@ async function readPreJs(codeArg, fileArg) {
 
 /** @param {unknown} value @param {string} key @param {number} fallback @param {number} min @param {number} max */
 export function numeric(value, key, fallback, min, max) {
+  if (typeof value === "string" && !value.trim())
+    throw new UiportError(
+      "USAGE_INVALID",
+      `--${key} must be a finite number between ${min} and ${max}`,
+    );
   const n = value === undefined ? fallback : Number(value);
   if (typeof value === "boolean" || !Number.isFinite(n) || n < min || n > max) {
     throw new UiportError(
@@ -245,7 +293,12 @@ export function parseViewports(value = "1440x900,1024x768,768x1024,375x812") {
 
 /** @param {string} value */
 export function httpUrl(value) {
-  const url = new URL(value);
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new UiportError("USAGE_INVALID", "--url must be a valid HTTP(S) URL");
+  }
   if (
     !["http:", "https:"].includes(url.protocol) ||
     url.username ||
@@ -365,12 +418,18 @@ export async function optionsFor(command, args) {
     );
   if (command === "capture" || command === "validate" || command === "probe") {
     options.sourceUrl = httpUrl(required(args, "url"));
-    options.selector =
-      command === "probe"
-        ? typeof args.selector === "string"
-          ? args.selector.trim()
-          : ""
-        : required(args, "selector");
+    if (command === "probe") {
+      if (typeof args.selector === "string") {
+        if (!args.selector.trim())
+          throw new UiportError(
+            "USAGE_INVALID",
+            "--selector must not be empty",
+          );
+        options.selector = args.selector.trim();
+      }
+    } else {
+      options.selector = required(args, "selector");
+    }
     options.storageState = await storageState(args["storage-state"]);
     options.preJs = await readPreJs(args["pre-js"], args["pre-js-file"]);
   }
@@ -401,12 +460,13 @@ export async function optionsFor(command, args) {
       command === "validate"
         ? [options.directory]
         : [options.before, options.after];
+    const canonicalEvidence = await canonicalPath(evidenceDir);
+    const canonicalTargets = await Promise.all(targets.map(canonicalPath));
+    /** @param {string} a @param {string} b */
+    const overlaps = (a, b) => isSameOrWithin(a, b) || isSameOrWithin(b, a);
     if (
-      targets.some(
-        (target) =>
-          isSameOrWithin(target, evidenceDir) ||
-          isSameOrWithin(evidenceDir, target),
-      )
+      targets.some((target) => overlaps(target, evidenceDir)) ||
+      canonicalTargets.some((target) => overlaps(target, canonicalEvidence))
     )
       throw new UiportError(
         "USAGE_INVALID",
