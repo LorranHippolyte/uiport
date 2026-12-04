@@ -69,7 +69,11 @@ test("arguments reject unknown, duplicated, missing and non-finite values", asyn
     ["max-scroll-steps", "1.5"],
     ["port", "2.5"],
     ["max-diff-ratio", "NaN"],
+    ["pixel-threshold", "-0.1"],
+    ["pixel-threshold", "1.5"],
+    ["pixel-threshold", "NaN"],
     ["color-scheme", "sepia"],
+    ["reduced-motion", "always"],
   ])
     await assert.rejects(() =>
       optionsFor("capture", { ...base, [key]: value }),
@@ -85,13 +89,126 @@ test("arguments reject unknown, duplicated, missing and non-finite values", asyn
       await optionsFor(
         "capture",
         parseArgs(
-          ["--url=http://localhost", "--selector", "#hero", "--out", "output"],
+          [
+            "--url=http://localhost",
+            "--selector",
+            "#hero",
+            "--out",
+            "output",
+            "--reduced-motion",
+            "reduce",
+          ],
           allowed.capture,
         ),
       )
-    ).selector,
-    "#hero",
+    ).reducedMotion,
+    "reduce",
   );
+  const probeNoSel = await optionsFor(
+    "probe",
+    parseArgs(["--url", "http://localhost"], allowed.probe),
+  );
+  assert.equal(probeNoSel.selector, "");
+  assert.equal(probeNoSel.reducedMotion, "no-preference");
+  const probeWithSel = await optionsFor(
+    "probe",
+    parseArgs(
+      ["--url", "http://localhost", "--selector", "#hero"],
+      allowed.probe,
+    ),
+  );
+  assert.equal(probeWithSel.selector, "#hero");
+});
+
+test("pre-js and evidence-dir boundaries reject invalid or overlapping inputs", async (t) => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "uiport-opts-"));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const base = {
+    url: "http://localhost:4173/",
+    selector: "#hero",
+    out: path.join(temp, "out"),
+  };
+  const preFile = path.join(temp, "setup.js");
+  await fs.writeFile(preFile, "document.body.dataset.ready = '1';");
+  const fromFile = await optionsFor("capture", {
+    ...base,
+    "pre-js-file": preFile,
+  });
+  assert.match(fromFile.preJs, /dataset\.ready/);
+  await assert.rejects(
+    () =>
+      optionsFor("capture", {
+        ...base,
+        "pre-js": "void 0;",
+        "pre-js-file": preFile,
+      }),
+    /not both/,
+  );
+  await assert.rejects(
+    () => optionsFor("capture", { ...base, "pre-js": "   " }),
+    /must not be empty/,
+  );
+  await assert.rejects(
+    () =>
+      optionsFor("capture", {
+        ...base,
+        "pre-js-file": path.join(temp, "missing.js"),
+      }),
+    /could not be read/,
+  );
+  const emptyFile = path.join(temp, "empty.js");
+  await fs.writeFile(emptyFile, "   \n");
+  await assert.rejects(
+    () => optionsFor("capture", { ...base, "pre-js-file": emptyFile }),
+    /is empty/,
+  );
+  const bigFile = path.join(temp, "big.js");
+  await fs.writeFile(bigFile, "x".repeat(256 * 1024 + 1));
+  await assert.rejects(
+    () => optionsFor("capture", { ...base, "pre-js-file": bigFile }),
+    /256 KiB/,
+  );
+  const exportDir = path.join(temp, "export");
+  const afterDir = path.join(temp, "after");
+  for (const overlap of [exportDir, path.join(exportDir, "evidence"), temp]) {
+    await assert.rejects(
+      () =>
+        optionsFor("validate", {
+          url: "http://localhost:4173/",
+          selector: "#hero",
+          dir: exportDir,
+          "evidence-dir": overlap,
+        }),
+      /must be separate/,
+    );
+    await assert.rejects(
+      () =>
+        optionsFor("diff", {
+          before: exportDir,
+          after: afterDir,
+          "evidence-dir": overlap,
+        }),
+      /must be separate/,
+    );
+  }
+  await assert.rejects(
+    () =>
+      optionsFor("validate", {
+        url: "http://localhost:4173/",
+        selector: "#hero",
+        dir: exportDir,
+        "evidence-dir": "   ",
+      }),
+    /must not be empty/,
+  );
+  const validDiff = await optionsFor("diff", {
+    before: exportDir,
+    after: afterDir,
+    "evidence-dir": path.join(temp, "diff-evidence"),
+    "pixel-threshold": "0.25",
+  });
+  assert.equal(validDiff.pixelThreshold, 0.25);
+  assert.equal(validDiff.evidenceDir, path.join(temp, "diff-evidence"));
 });
 
 test("staging preserves nonempty destinations and cleans failed temporary output", async (t) => {
