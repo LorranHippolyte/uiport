@@ -391,3 +391,303 @@ export function extractSection({
     },
   };
 }
+
+/**
+ * Runs inside the source browser. Discovers candidate section selectors,
+ * declared/loaded fonts, visual libraries, canvases and animations.
+ */
+export function probePage({ selector }) {
+  const isUnique = (candidate) => {
+    if (!candidate) return false;
+    try {
+      return document.querySelectorAll(candidate).length === 1;
+    } catch {
+      return false;
+    }
+  };
+
+  const escapeAttr = (value) =>
+    String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+  const isGeneratedClass = (name) =>
+    /^(css-|sc-|jsx-|_|[a-z]+-[a-f0-9]{5,})/i.test(name) ||
+    /[:[\]/]/.test(name);
+
+  const uniqueSelector = (element) => {
+    const tag = element.tagName.toLowerCase();
+    if (element.id) {
+      const byId = `#${CSS.escape(element.id)}`;
+      if (isUnique(byId)) return byId;
+    }
+    for (const attr of ["data-testid", "data-section"]) {
+      const val = element.getAttribute(attr);
+      if (val) {
+        const byAttr = `${tag}[${attr}="${escapeAttr(val)}"]`;
+        if (isUnique(byAttr)) return byAttr;
+      }
+    }
+    for (const cls of element.classList || []) {
+      if (isGeneratedClass(cls)) continue;
+      const byClass = `${tag}.${CSS.escape(cls)}`;
+      if (isUnique(byClass)) return byClass;
+    }
+    const parts = [];
+    let cur = element;
+    while (cur && cur.nodeType === 1) {
+      if (cur === document.body) {
+        parts.unshift("body");
+        break;
+      }
+      if (cur === document.documentElement) {
+        parts.unshift("html");
+        break;
+      }
+      if (cur.id && isUnique(`#${CSS.escape(cur.id)}`)) {
+        parts.unshift(`#${CSS.escape(cur.id)}`);
+        break;
+      }
+      const curTag = cur.tagName.toLowerCase();
+      const parent = cur.parentElement;
+      const sameTagCount = parent
+        ? [...parent.children].filter((child) => child.tagName === cur.tagName)
+            .length
+        : 1;
+      if (sameTagCount > 1) {
+        let index = 1;
+        let sib = cur.previousElementSibling;
+        while (sib) {
+          if (sib.tagName === cur.tagName) index++;
+          sib = sib.previousElementSibling;
+        }
+        parts.unshift(`${curTag}:nth-of-type(${index})`);
+      } else {
+        parts.unshift(curTag);
+      }
+      cur = parent;
+    }
+    return parts.join(" > ");
+  };
+
+  const isVisible = (element) => {
+    const style = getComputedStyle(element);
+    if (
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      Number(style.opacity) <= 0
+    )
+      return false;
+    if (
+      element.checkVisibility &&
+      !element.checkVisibility({
+        checkOpacity: true,
+        checkVisibilityCSS: true,
+      })
+    )
+      return false;
+    return true;
+  };
+
+  const candidateNodes = new Set();
+  for (const el of document.querySelectorAll(
+    "header, nav, main, section, article, aside, footer",
+  ))
+    candidateNodes.add(el);
+  if (document.body)
+    for (const child of document.body.children) candidateNodes.add(child);
+  const main = document.querySelector("main");
+  if (main) for (const child of main.children) candidateNodes.add(child);
+
+  const ignoredTags = new Set([
+    "HEAD",
+    "SCRIPT",
+    "STYLE",
+    "NOSCRIPT",
+    "TEMPLATE",
+    "META",
+    "LINK",
+  ]);
+  const candidates = [...candidateNodes]
+    .filter((el) => !ignoredTags.has(el.tagName))
+    .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+    .filter(
+      ({ el, rect }) => rect.width >= 120 && rect.height >= 40 && isVisible(el),
+    )
+    .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left)
+    .slice(0, 15)
+    .map(({ el, rect }) => {
+      const rawLabel =
+        el.getAttribute("aria-label") ||
+        el.querySelector("h1, h2, h3")?.textContent ||
+        el.textContent ||
+        "";
+      const cleanLabel = rawLabel.replace(/\s+/g, " ").trim();
+      const label =
+        cleanLabel.length > 80 ? `${cleanLabel.slice(0, 77)}...` : cleanLabel;
+      const hasShadowDom =
+        Boolean(el.shadowRoot) ||
+        [...el.querySelectorAll("*")].some((node) => Boolean(node.shadowRoot));
+      return {
+        selector: uniqueSelector(el),
+        tag: el.tagName.toLowerCase(),
+        id: el.id || null,
+        label,
+        box: {
+          x: Math.round(rect.left),
+          y: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        },
+        elements: el.querySelectorAll("*").length + 1,
+        features: {
+          canvas: Boolean(el.querySelector("canvas")),
+          iframe: Boolean(el.querySelector("iframe, object, embed")),
+          video: Boolean(el.querySelector("video")),
+          shadowDom: hasShadowDom,
+        },
+      };
+    });
+
+  const scope = selector ? document.querySelector(selector) : document.body;
+
+  const fontMap = new Map();
+  for (const face of document.fonts || []) {
+    const family = String(face.family || "")
+      .replace(/^['"]|['"]$/g, "")
+      .trim();
+    if (!family) continue;
+    let entry = fontMap.get(family);
+    if (!entry) {
+      entry = { family, weights: new Set(), styles: new Set(), loaded: false };
+      fontMap.set(family, entry);
+    }
+    if (face.weight) entry.weights.add(String(face.weight));
+    if (face.style) entry.styles.add(String(face.style));
+    if (face.status === "loaded") entry.loaded = true;
+  }
+  const fonts = [...fontMap.values()]
+    .map((entry) => ({
+      family: entry.family,
+      weights: [...entry.weights].sort(),
+      styles: [...entry.styles].sort(),
+      loaded: entry.loaded,
+    }))
+    .sort((a, b) => a.family.localeCompare(b.family));
+
+  const libraries = new Set();
+  const scriptChecks = [
+    ["gsap", /gsap/i],
+    ["ScrollTrigger", /scrolltrigger/i],
+    ["framer-motion", /framer-motion|motion(?:\.min)?\.js/i],
+    ["three", /three(?:\.min|\.module)?\.js/i],
+    ["pixi", /pixi/i],
+    ["lottie", /lottie/i],
+    ["lenis", /lenis/i],
+    ["aos", /aos(?:\.|\/|-)/i],
+    ["swiper", /swiper/i],
+    ["splide", /splide/i],
+    ["anime", /anime(?:\.min)?\.js/i],
+    ["webflow", /webflow/i],
+  ];
+  for (const script of document.scripts) {
+    if (!script.src) continue;
+    for (const [name, pattern] of scriptChecks)
+      if (pattern.test(script.src)) libraries.add(name);
+  }
+  const globalChecks = [
+    ["gsap", () => typeof window.gsap !== "undefined"],
+    ["ScrollTrigger", () => typeof window.ScrollTrigger !== "undefined"],
+    ["three", () => typeof window.THREE !== "undefined"],
+    ["pixi", () => typeof window.PIXI !== "undefined"],
+    [
+      "lottie",
+      () =>
+        typeof window.lottie !== "undefined" ||
+        typeof window.bodymovin !== "undefined",
+    ],
+    ["lenis", () => typeof window.Lenis !== "undefined"],
+    ["aos", () => typeof window.AOS !== "undefined"],
+    ["swiper", () => typeof window.Swiper !== "undefined"],
+    ["splide", () => typeof window.Splide !== "undefined"],
+    ["anime", () => typeof window.anime !== "undefined"],
+    ["webflow", () => typeof window.Webflow !== "undefined"],
+  ];
+  for (const [name, check] of globalChecks) {
+    try {
+      if (check()) libraries.add(name);
+    } catch {}
+  }
+  if (document.querySelector("[data-framer-appear-id]"))
+    libraries.add("framer-motion");
+  if (
+    document.documentElement.hasAttribute("data-wf-page") ||
+    document.documentElement.hasAttribute("data-wf-site")
+  )
+    libraries.add("webflow");
+  if (document.querySelector("[data-aos]")) libraries.add("aos");
+  if (document.querySelector("lottie-player, dotlottie-player"))
+    libraries.add("lottie");
+
+  const canvases = [...(scope || document).querySelectorAll("canvas")].map(
+    (canvas) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        selector: uniqueSelector(canvas),
+        width: canvas.width,
+        height: canvas.height,
+        cssWidth: Math.round(rect.width),
+        cssHeight: Math.round(rect.height),
+      };
+    },
+  );
+
+  const rawAnimations =
+    scope && scope.getAnimations
+      ? scope.getAnimations({ subtree: true })
+      : document.getAnimations();
+  let cssAnimation = 0;
+  let cssTransition = 0;
+  let waapi = 0;
+  let scrollDriven = 0;
+  for (const animation of rawAnimations) {
+    const kind = animation.constructor?.name || "Animation";
+    if (kind === "CSSAnimation") cssAnimation++;
+    else if (kind === "CSSTransition") cssTransition++;
+    else waapi++;
+    if (
+      animation.timeline &&
+      animation.timeline.constructor?.name !== "DocumentTimeline"
+    )
+      scrollDriven++;
+  }
+  let keyframes = 0;
+  let unreadableStylesheets = 0;
+  const countKeyframes = (rules) => {
+    for (const rule of rules) {
+      if (rule.type === 7) keyframes++;
+      else if (rule.cssRules) countKeyframes(rule.cssRules);
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    try {
+      countKeyframes(sheet.cssRules);
+    } catch {
+      unreadableStylesheets++;
+    }
+  }
+
+  return {
+    candidates,
+    fonts,
+    libraries: [...libraries].sort(),
+    canvases,
+    animations: {
+      total: rawAnimations.length,
+      cssAnimation,
+      cssTransition,
+      waapi,
+      scrollDriven,
+      keyframes,
+      unreadableStylesheets,
+    },
+  };
+}

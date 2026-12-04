@@ -15,6 +15,7 @@ const command = argv[0];
 const help = `UIport ${version} — bring a web section into your next project.
 
 Usage:
+  uiport probe --url URL [--selector CSS] [options]
   uiport capture --url URL --selector CSS --out DIRECTORY [options]
   uiport validate --url URL --selector CSS --dir DIRECTORY [options]
   uiport serve --dir DIRECTORY [--port 4173] [--json]
@@ -23,7 +24,7 @@ Usage:
   uiport examples [--port 4173] [--json]
   uiport browser install
 
-Capture / validate / diff:
+Capture / validate / probe / diff:
   --viewports 1440x900,1024x768,768x1024,375x812
   --wait 1200                 Settle time per navigation (ms, 0–60000)
   --timeout 120000            Whole operation deadline (ms, 1000–600000)
@@ -31,7 +32,7 @@ Capture / validate / diff:
   --color-scheme light        light | dark
   --reduced-motion no-preference  no-preference | reduce
   --json                     One JSON result on stdout; progress on stderr
-Capture / validate:
+Capture / validate / probe:
   --max-scroll-steps 80       Bounded lazy-loading scroll (1–1000)
   --storage-state FILE        Session state you prepared; used on the source only
   --pre-js CODE               JS run on the source page before scrolling/capture
@@ -121,7 +122,10 @@ try {
       // The guard is installed before the command module is loaded, so that
       // anything printed while loading also goes to the diagnostics channel.
       const guarded =
-        command === "capture" || command === "validate" || command === "diff";
+        command === "capture" ||
+        command === "validate" ||
+        command === "diff" ||
+        command === "probe";
       const restore = guarded ? guardStdout() : () => {};
       let result;
       try {

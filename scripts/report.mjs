@@ -132,6 +132,46 @@ export function report(result) {
       `  ${result.elements ?? "?"} elements · ${result.assets ?? 0} asset${result.assets === 1 ? "" : "s"}`,
     );
     lines.push(...limitations(result.limitations));
+  } else if (result.command === "probe") {
+    lines.push(`UIport: probed ${result.source} (${result.viewport})`);
+    if (result.selected) {
+      const s = result.selected;
+      lines.push(
+        `  selected ${s.selector}: ${s.visible ? `${s.width}x${s.height} visible` : s.hidden ? "hidden" : "empty area"}`,
+      );
+    }
+    if (result.candidates?.length) {
+      lines.push("  candidates:");
+      for (const candidate of result.candidates) {
+        const flags = Object.entries(candidate.features || {})
+          .filter(([, enabled]) => enabled)
+          .map(([name]) => name);
+        const suffix = [
+          candidate.label ? `"${candidate.label}"` : "",
+          flags.length ? `[${flags.join(", ")}]` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        lines.push(
+          `    ${candidate.selector} (${candidate.box.width}x${candidate.box.height}, ${candidate.elements} els)${suffix ? ` — ${suffix}` : ""}`,
+        );
+      }
+    } else lines.push("  candidates: none");
+    lines.push(
+      `  fonts: ${result.fonts?.length ? result.fonts.map((f) => f.family).join(", ") : "none"}`,
+    );
+    lines.push(
+      `  libraries: ${result.libraries?.length ? result.libraries.join(", ") : "none"}`,
+    );
+    lines.push(`  canvases: ${result.canvases?.length ?? 0}`);
+    const anim = result.animations || {};
+    lines.push(
+      `  animations: ${anim.total ?? 0} active (${anim.cssAnimation ?? 0} css, ${anim.cssTransition ?? 0} transition, ${anim.waapi ?? 0} waapi, ${anim.keyframes ?? 0} @keyframes)`,
+    );
+    if (result.scrollLimited)
+      lines.push(
+        "  ! SCROLL_LIMIT — the lazy loading was cut short; raise --max-scroll-steps",
+      );
   }
   return lines.join("\n");
 }

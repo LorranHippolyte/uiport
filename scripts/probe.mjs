@@ -1,0 +1,93 @@
+import { chromium } from "playwright-core";
+import { measureRoot, probePage } from "./dom.mjs";
+import { UiportError } from "./errors.mjs";
+import {
+  launchChromium,
+  lifecycle,
+  log,
+  navigationError,
+  redactedUrl,
+  runPreJs,
+  scrollForLazyContent,
+  waitForPageStable,
+} from "./lib.mjs";
+
+/**
+ * Inspects a live page without writing files: discovers section candidates,
+ * fonts, visual libraries, canvases and active/declared animations.
+ */
+export async function probe(options) {
+  const life = lifecycle(options.timeoutMs);
+  const viewport = options.viewports[0];
+  try {
+    const { browser, selected, close } = await launchChromium(chromium, life);
+    life.check();
+    const context = await browser.newContext({
+      viewport,
+      deviceScaleFactor: 1,
+      locale: options.locale,
+      colorScheme: options.colorScheme,
+      reducedMotion: options.reducedMotion,
+      serviceWorkers: "block",
+      ...(options.storageState ? { storageState: options.storageState } : {}),
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(Math.min(10000, options.timeoutMs));
+    log(`Probing ${viewport.name}…`);
+    await page
+      .goto(options.sourceUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: Math.min(60000, options.timeoutMs),
+      })
+      .catch((error) => {
+        throw life.failure() || navigationError(error, options.sourceUrl);
+      });
+    await waitForPageStable(page, options.settleMs);
+    await runPreJs(page, options.preJs, options.settleMs, life);
+    const scrollLimited = await scrollForLazyContent(
+      page,
+      options.maxScrollSteps,
+    );
+    await waitForPageStable(page, options.settleMs);
+
+    let selectedInfo;
+    if (options.selector) {
+      const root = page.locator(options.selector);
+      const count = await root.count();
+      if (count !== 1)
+        throw new UiportError(
+          count === 0 ? "SELECTOR_NOT_FOUND" : "SELECTOR_AMBIGUOUS",
+          `Selector must resolve to exactly one element; found ${count}`,
+        );
+      const rendered = await root.evaluate(measureRoot);
+      selectedInfo = {
+        selector: options.selector,
+        visible: rendered.visible,
+        hidden: rendered.hidden,
+        width: Math.round(rendered.width),
+        height: Math.round(rendered.height),
+      };
+    }
+
+    const probed = await page.evaluate(probePage, {
+      selector: options.selector || null,
+    });
+    const version = browser.version();
+    await close();
+    life.check();
+    return {
+      command: "probe",
+      status: "complete",
+      source: redactedUrl(options.sourceUrl),
+      viewport: viewport.name,
+      browser: { selected, version },
+      ...(selectedInfo ? { selected: selectedInfo } : {}),
+      ...probed,
+      scrollLimited,
+    };
+  } catch (error) {
+    throw life.failure() || error;
+  } finally {
+    await life.close();
+  }
+}

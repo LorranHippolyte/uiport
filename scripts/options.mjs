@@ -58,6 +58,14 @@ export const allowed = {
     "pixel-threshold",
     "evidence-dir",
   ],
+  probe: [
+    ...common,
+    ...browserOptions,
+    "max-scroll-steps",
+    "storage-state",
+    "pre-js",
+    "pre-js-file",
+  ],
   browser: common,
 };
 const booleans = new Set([
@@ -355,9 +363,14 @@ export async function optionsFor(command, args) {
       "USAGE_INVALID",
       "--port and --max-scroll-steps must be integers",
     );
-  if (command === "capture" || command === "validate") {
+  if (command === "capture" || command === "validate" || command === "probe") {
     options.sourceUrl = httpUrl(required(args, "url"));
-    options.selector = required(args, "selector");
+    options.selector =
+      command === "probe"
+        ? typeof args.selector === "string"
+          ? args.selector.trim()
+          : ""
+        : required(args, "selector");
     options.storageState = await storageState(args["storage-state"]);
     options.preJs = await readPreJs(args["pre-js"], args["pre-js-file"]);
   }
