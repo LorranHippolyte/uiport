@@ -22,7 +22,11 @@ UIport exports a rendered section or a selected whole page. It does not reconstr
 
 ## Validation semantics
 
-`validate` visits the source and output in separate browser contexts. Each requested viewport gets a screenshot of the selected root. Animations are disabled for the screenshot; pixelmatch uses threshold 0.1 and excludes antialias differences. Defaults permit a 0.02 differing-pixel ratio, identical width and up to 5 px height difference.
+`validate` visits the source and output in separate browser contexts. Each requested viewport gets a screenshot of the selected root. Animations are disabled for the screenshot; pixelmatch uses threshold 0.1 (configurable via `--pixel-threshold`) and excludes antialias differences. Defaults permit a 0.02 differing-pixel ratio, identical width and up to 5 px height difference.
+
+When `--evidence-dir DIR` is passed to `validate` or `diff`, per-viewport PNGs (`source`/`before`, `output`/`after`, `diff` and a 3-column `compare` sheet) are staged and written to that directory even when pixel differences fail validation or `diff` reports differences. `--evidence-dir` must not overlap the exported directory (`--dir`, `--before`, or `--after`) and never overwrites a nonempty folder.
+
+`--pre-js CODE` and `--pre-js-file FILE` (up to 256 KiB) run an optional setup snippet on the source page only (in `probe`, `capture`, and `validate`) before lazy-loading scroll, to dismiss overlays or reveal states; neither the snippet nor the file path is copied to the export. If the snippet throws, the command fails with `PRE_JS_FAILED`. `--reduced-motion no-preference|reduce` configures `prefers-reduced-motion` consistently across browser contexts.
 
 Output requests to any other HTTP(S) origin are blocked by default, even another localhost port. Request failures, HTTP errors and browser errors fail the check. `--allow-external` permits external requests but still reports them; the result does not establish offline portability. Links not clicked, hover states not exercised and future media loads are not certified by screenshots.
 
@@ -36,9 +40,9 @@ Existing prototype exports are accepted by their legacy root marker; validate do
 
 Without `--json` the result is a readable summary on stdout; with `--json` it is one JSON document. Progress always goes to stderr, and a capture or a validation never writes anything else to stdout.
 
-A failure carries a stable code and a hint: `USAGE_INVALID`, `BROWSER_NOT_FOUND`, `OUTPUT_NOT_EMPTY`, `SELECTOR_NOT_FOUND`, `SELECTOR_AMBIGUOUS`, `TIMEOUT`, `CANCELLED`, `SOURCE_UNREACHABLE`, `ARTIFACT_MISSING` and `INTERNAL`.
+A failure carries a stable code and a hint: `USAGE_INVALID`, `BROWSER_NOT_FOUND`, `OUTPUT_NOT_EMPTY`, `SELECTOR_NOT_FOUND`, `SELECTOR_AMBIGUOUS`, `PRE_JS_FAILED`, `TIMEOUT`, `CANCELLED`, `SOURCE_UNREACHABLE`, `ARTIFACT_MISSING`, `ARTIFACT_DAMAGED`, `COMPARISON_TOO_LARGE` and `INTERNAL`.
 
-`uiport inspect --dir DIR` reads the limitations of an exported section without opening a browser. `uiport capture --dry-run` checks the selector against the page and writes nothing.
+`uiport probe --url URL` discovers visible candidate containers, unique selectors, fonts, libraries, canvases and animations without writing files. `uiport inspect --dir DIR` reads the limitations of an exported section without opening a browser. `uiport capture --dry-run` checks the selector against the page and writes nothing.
 
 ## Limits and diagnostics
 
