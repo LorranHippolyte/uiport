@@ -18,10 +18,7 @@ export const escapeHtml = (value) =>
     .replaceAll("'", "&#39;");
 export const serializeAttributes = (attributes) =>
   attributes
-    .map(
-      ({ name, value }) =>
-        ` ${name}="${escapeHtml(value).replaceAll("'", "&#39;")}"`,
-    )
+    .map(({ name, value }) => ` ${name}="${escapeHtml(value)}"`)
     .join("");
 export const jsonForInlineScript = (value) =>
   JSON.stringify(value)
@@ -47,14 +44,20 @@ export function redactedUrl(value) {
 }
 export function safeErrorMessage(error) {
   // Keep the useful first line, excluding Playwright's verbose call log and
-  // source snippets. Redact every URL, not just the originally requested one.
-  return String(error?.message || "Operation failed")
-    .split(/[\r\n]/, 1)[0]
-    .replace(/(?:https?|wss?|ftp):\/\/[^\s<>"]+/gi, (match) => {
-      const trimmed = match.replace(/[`'`),.;:!?]+$/, "");
-      const suffix = match.slice(trimmed.length);
-      return `${redactedUrl(trimmed)}${suffix}`;
-    });
+  // source snippets. Strip C0/C1 controls before URL redaction so embedded
+  // escape bytes cannot attach to a URL match, then redact every URL.
+  return (
+    String(error?.message || "Operation failed")
+      .split(/[\r\n]/, 1)[0]
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+      .replace(/(?:https?|wss?|ftp):\/\/[^\s<>"]+/gi, (match) => {
+        const trimmed = match.replace(/[`'`),.;:!?]+$/, "");
+        const suffix = match.slice(trimmed.length);
+        return `${redactedUrl(trimmed)}${suffix}`;
+      })
+      .trim() || "Operation failed"
+  );
 }
 export function limitation(list, code, message) {
   if (!list.some((item) => item.code === code && item.message === message))

@@ -54,7 +54,19 @@ export async function probe(options) {
     if (options.selector) {
       const check = await page.evaluate((sel) => {
         try {
-          return { ok: true, count: document.querySelectorAll(sel).length };
+          let qsa = null;
+          for (
+            let p = Object.getPrototypeOf(document);
+            p;
+            p = Object.getPrototypeOf(p)
+          ) {
+            const desc = Object.getOwnPropertyDescriptor(p, "querySelectorAll");
+            if (typeof desc?.value === "function") {
+              qsa = desc.value;
+              break;
+            }
+          }
+          return { ok: true, count: qsa.call(document, sel).length };
         } catch (error) {
           return {
             ok: false,
@@ -72,13 +84,27 @@ export async function probe(options) {
           check.count === 0 ? "SELECTOR_NOT_FOUND" : "SELECTOR_AMBIGUOUS",
           `Selector must resolve to exactly one element; found ${check.count}`,
         );
-      const handle = await page.evaluateHandle(
-        (sel) => document.querySelector(sel),
-        options.selector,
-      );
+      const handle = await page.evaluateHandle((sel) => {
+        for (
+          let p = Object.getPrototypeOf(document);
+          p;
+          p = Object.getPrototypeOf(p)
+        ) {
+          const desc = Object.getOwnPropertyDescriptor(p, "querySelector");
+          if (typeof desc?.value === "function")
+            return desc.value.call(document, sel);
+        }
+        return null;
+      }, options.selector);
       let rendered;
       try {
-        rendered = await handle.evaluate(measureRoot);
+        const element = handle.asElement();
+        if (!element)
+          throw new UiportError(
+            "SELECTOR_NOT_FOUND",
+            `Selector must resolve to an element: ${options.selector}`,
+          );
+        rendered = await element.evaluate(measureRoot);
       } finally {
         await handle.dispose();
       }

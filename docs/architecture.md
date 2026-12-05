@@ -41,7 +41,7 @@ An exported artifact is also readable on its own: `inspect` reads the metadata a
 - `scripts/examples.mjs`: serves the examples that ship with the package.
 - `examples/`: original MIT-licensed material for onboarding and repeatable tests.
 
-UIport separates browser serialization and pixel comparison into testable modules. CSS is deliberately conservative in 0.1. Complete CSS pruning, framework code generation and generic runtime isolation are not included.
+UIport separates browser serialization and pixel comparison into testable modules. CSS is deliberately conservative in this line. Complete CSS pruning, framework code generation and generic runtime isolation are not included.
 
 The output transaction never overwrites a nonempty directory. Work happens in a sibling temporary folder and is moved only after serialization succeeds; temporary files are cleaned after failures. Concurrent edits to an originally empty destination cause commit to fail instead of replacing the new content.
 

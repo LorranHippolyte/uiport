@@ -35,7 +35,7 @@ Capture / validate / probe / diff:
 Capture / validate / probe:
   --max-scroll-steps 80       Bounded lazy-loading scroll (1–1000)
   --storage-state FILE        Session state you prepared; used on the source only
-  --pre-js CODE               JS run on the source page before scrolling/capture
+  --pre-js CODE               JS run on the source page before scrolling/capture (<= 256 KiB)
   --pre-js-file FILE          UTF-8 file with JS run on the source page (<= 256 KiB)
 Capture:
   --omit-scripts             Omit source scripts and inline event handlers

@@ -119,8 +119,13 @@ export function report(result) {
         `UIport: the two exports differ — ${changed.length} of ${result.results.length} ${views} with different pixels, ${added.length} limitation(s) added and ${removed.length} removed`,
       );
       for (const entry of changed) {
+        const sizeNote = entry.dimensionsMatch
+          ? ""
+          : entry.heightDifference > 0
+            ? `, and the height differs by ${entry.heightDifference} px`
+            : ", and the dimensions differ";
         lines.push(
-          `  ! ${entry.viewport} — ${(entry.differenceRatio * 100).toFixed(1)}% of the pixels differ${entry.dimensionsMatch ? "" : `, and the height differs by ${entry.heightDifference} px`}`,
+          `  ! ${entry.viewport} — ${(entry.differenceRatio * 100).toFixed(1)}% of the pixels differ${sizeNote}`,
         );
         if (entry.evidence?.compare)
           lines.push(`    sheet: ${entry.evidence.compare}`);

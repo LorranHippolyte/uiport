@@ -50,7 +50,13 @@ async function readMetadata(directory) {
       `The exported section has no UIport metadata: ${file}`,
     );
   try {
-    return JSON.parse(match[1]);
+    const parsed = JSON.parse(match[1]);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw new Error("Invalid metadata shape");
+    return {
+      ...parsed,
+      limitations: Array.isArray(parsed.limitations) ? parsed.limitations : [],
+    };
   } catch {
     throw new UiportError(
       "ARTIFACT_DAMAGED",

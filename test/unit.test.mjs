@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -265,6 +266,17 @@ test("pre-js and evidence-dir boundaries reject invalid or overlapping inputs", 
       await fs.chmod(locked, 0o600);
     }
   }
+  if (process.platform !== "win32") {
+    const fifo = path.join(temp, "pre.fifo");
+    execFileSync("mkfifo", [fifo]);
+    const err = await optionsFor("capture", {
+      ...base,
+      "pre-js-file": fifo,
+    }).catch((e) => e);
+    assert.equal(err.code, "USAGE_INVALID");
+    assert.match(err.message, /could not be read/);
+    assert.doesNotMatch(err.message, /pre\.fifo/);
+  }
   await fs.mkdir(exportDir, { recursive: true });
   await fs.mkdir(afterDir, { recursive: true });
   if (process.platform !== "win32") {
@@ -304,6 +316,15 @@ test("safeErrorMessage redacts HTTP(S)/WS/FTP credentials, queries and fragments
     msg,
     "boom at https://app.example/cb and wss://ws.example/live and ftp://files.example/a",
   );
+  const ansi = safeErrorMessage(
+    new Error(
+      "failed \u001b[31mhttps://user:pass@app.example/cb?token=SECRET\u001b[0m and \u009b2J",
+    ),
+  );
+  // eslint-disable-next-line no-control-regex
+  assert.ok(!/[\u0000-\u001f\u007f-\u009f]/.test(ansi));
+  assert.doesNotMatch(ansi, /pass|SECRET/);
+  assert.match(ansi, /https:\/\/app\.example\/cb/);
 });
 
 test("staging preserves nonempty destinations and cleans failed temporary output", async (t) => {

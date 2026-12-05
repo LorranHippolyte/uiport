@@ -379,6 +379,10 @@ test(
 <html>
 <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body>
+  <img name="querySelectorAll" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="querySelector" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="createRange" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="getAnimations" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <iframe src="about:blank" style="width:400px;height:140px"></iframe>
   <form id="checkout" style="width:420px;height:120px">
     <input type="hidden" name="id" value="99">
@@ -388,6 +392,19 @@ test(
     <div hidden>SECRET_HIDDEN</div>
     <span data-testid="x\u001b[31m">Checkout\u001b[31m Form</span>
   </form>
+  <form id="clobber-form" style="width:280px;height:90px">
+    <input type="hidden" name="children" value="1">
+    <input type="hidden" name="getBoundingClientRect" value="1">
+    <input type="hidden" name="textContent" value="1">
+    <input type="hidden" name="checkVisibility" value="1">
+    <span>Clobbered Form</span>
+  </form>
+  <section id="sec-hidden-headings" style="width:320px;height:120px">
+    <div hidden><h2>SECRET_HIDDEN_HEADING</h2></div>
+    <div style="display:none"><h3>SECRET_DISPLAY_NONE</h3></div>
+    <p>Visible Body Copy</p>
+  </section>
+  <section data-testid="card\u001b[31m" style="width:300px;height:100px"><h3>Card Label</h3></section>
   <section id="sec-a" style="width:300px;height:120px"><h2>Alpha</h2></section>
   <section id="sec-b" style="width:300px;height:120px"><h2>Beta</h2></section>
   <canvas id="c" width="200" height="80" style="width:200px;height:80px"></canvas>
@@ -452,6 +469,23 @@ test(
       formCandidate.label,
       /SECRET_SCRIPT|SECRET_TEXTAREA|SECRET_HIDDEN/,
     );
+    const hiddenHeadings = data.candidates.find(
+      (c) => c.id === "sec-hidden-headings",
+    );
+    assert.ok(hiddenHeadings, probedJson.stdout);
+    assert.equal(hiddenHeadings.label, "Visible Body Copy");
+    assert.doesNotMatch(
+      hiddenHeadings.label,
+      /SECRET_HIDDEN_HEADING|SECRET_DISPLAY_NONE/,
+    );
+    const cardCandidate = data.candidates.find((c) => c.label === "Card Label");
+    assert.ok(cardCandidate, probedJson.stdout);
+    assert.equal(cardCandidate.id, null);
+    assert.equal(
+      cardCandidate.selector,
+      'section[data-testid="card\\1b [31m"]',
+    );
+    assert.ok(!cardCandidate.selector.includes("\u001b"));
     assert.ok(!probedJson.stdout.includes("\u001b"));
 
     const probedHuman = await cli([
@@ -475,6 +509,27 @@ test(
     assert.match(probedHuman.stdout, /libraries:/);
     assert.match(probedHuman.stdout, /canvases:/);
     assert.match(probedHuman.stdout, /animations:/);
+
+    const clobbered = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--selector",
+      "#clobber-form",
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(clobbered.code, 0, clobbered.stdout + clobbered.stderr);
+    const clobberedData = result(clobbered);
+    assert.equal(clobberedData.selected.selector, "#clobber-form");
+    assert.equal(clobberedData.selected.visible, true);
+    assert.equal(clobberedData.selected.width, 280);
+    assert.equal(clobberedData.selected.height, 90);
 
     const canvasTarget = await cli([
       "probe",

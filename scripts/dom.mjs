@@ -4,13 +4,34 @@
 // `display: contents`, a zero-sized wrapper around an absolutely positioned
 // child, or a parent whose visibility is overridden by a child.
 export function measureRoot(element) {
+  const elProto = Element.prototype;
+  const docProto = Object.getPrototypeOf(document);
+  const protoGetter = (proto, prop) => {
+    for (let p = proto; p; p = Object.getPrototypeOf(p)) {
+      const desc = Object.getOwnPropertyDescriptor(p, prop);
+      if (desc?.get) return desc.get;
+    }
+    return null;
+  };
+  const protoMethod = (proto, prop) => {
+    for (let p = proto; p; p = Object.getPrototypeOf(p)) {
+      const desc = Object.getOwnPropertyDescriptor(p, prop);
+      if (typeof desc?.value === "function") return desc.value;
+    }
+    return null;
+  };
+  const childrenGetter = protoGetter(elProto, "children");
+  const textContentGetter = protoGetter(elProto, "textContent");
+  const rectFn = protoMethod(elProto, "getBoundingClientRect");
+  const checkVisFn = protoMethod(elProto, "checkVisibility");
+  const createRangeFn = protoMethod(docProto, "createRange");
   const styleOf = (node) => getComputedStyle(node);
   const hiddenByStyle = (node) => {
     const style = styleOf(node);
     if (style.display === "none" || style.visibility === "hidden") return true;
     return Boolean(
-      node.checkVisibility &&
-      !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+      checkVisFn &&
+      !checkVisFn.call(node, { checkOpacity: true, checkVisibilityCSS: true }),
     );
   };
   // The largest box that renders, considering the element itself, its
@@ -33,19 +54,21 @@ export function measureRoot(element) {
     // hides everything below it.
     const opacity = inheritedOpacity * (Number(style.opacity) || 0);
     if (opacity <= 0) return;
-    const box = node.getBoundingClientRect();
+    const box = rectFn.call(node);
     consider(box);
     // Text nodes have no box of their own. A range over the content reports
     // theirs, but only when the element does not clip that text away: a
     // zero-sized box with overflow hidden hides it, while `display: contents`
     // lays the text out in the parent.
     const holdsText = style.display === "contents" || box.height > 0;
-    if (holdsText && node.textContent && node.textContent.trim()) {
-      const range = document.createRange();
+    const text = textContentGetter ? textContentGetter.call(node) : "";
+    if (holdsText && text && text.trim()) {
+      const range = createRangeFn.call(document);
       range.selectNodeContents(node);
       for (const rect of range.getClientRects()) consider(rect);
     }
-    for (const child of node.children) walk(child, depth + 1, opacity);
+    const children = childrenGetter ? childrenGetter.call(node) : [];
+    for (const child of children) walk(child, depth + 1, opacity);
   };
   walk(element, 0, 1);
   const displaysNothing = width <= 0 || height <= 0;
@@ -474,6 +497,12 @@ export function probePage({ selector }) {
       },
     );
 
+  const escapeIdent = (value) =>
+    CSS.escape(String(value)).replace(
+      /[\u0080-\u009f]/g,
+      (ch) => `\\${ch.codePointAt(0).toString(16)} `,
+    );
+
   const sanitizeText = (value) =>
     String(value || "")
       // eslint-disable-next-line no-control-regex
@@ -489,7 +518,7 @@ export function probePage({ selector }) {
     const tag = tagOf(element).toLowerCase();
     const elId = idOf(element);
     if (elId) {
-      const byId = `#${CSS.escape(elId)}`;
+      const byId = `#${escapeIdent(elId)}`;
       if (isUnique(byId)) return byId;
     }
     for (const attr of ["data-testid", "data-section"]) {
@@ -501,7 +530,7 @@ export function probePage({ selector }) {
     }
     for (const cls of classListOf(element) || []) {
       if (isGeneratedClass(cls)) continue;
-      const byClass = `${tag}.${CSS.escape(cls)}`;
+      const byClass = `${tag}.${escapeIdent(cls)}`;
       if (isUnique(byClass)) return byClass;
     }
     const parts = [];
@@ -516,8 +545,8 @@ export function probePage({ selector }) {
         break;
       }
       const curId = idOf(cur);
-      if (curId && isUnique(`#${CSS.escape(curId)}`)) {
-        parts.unshift(`#${CSS.escape(curId)}`);
+      if (curId && isUnique(`#${escapeIdent(curId)}`)) {
+        parts.unshift(`#${escapeIdent(curId)}`);
         break;
       }
       const curTagUpper = tagOf(cur);
@@ -570,7 +599,31 @@ export function probePage({ selector }) {
     "NOSCRIPT",
     "TEMPLATE",
     "TEXTAREA",
+    "IFRAME",
+    "OBJECT",
+    "CANVAS",
+    "VIDEO",
+    "AUDIO",
   ]);
+  const isNodeHidden = (node) => {
+    if (skipTextTags.has(tagOf(node))) return true;
+    if (hasAttr(node, "hidden") || getAttr(node, "aria-hidden") === "true")
+      return true;
+    const style = getComputedStyle(node);
+    return (
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      style.contentVisibility === "hidden" ||
+      Number(style.opacity) <= 0
+    );
+  };
+  const isSubtreeVisible = (node, stopAt) => {
+    for (let cur = node; cur && nodeTypeOf(cur) === 1; cur = parentOf(cur)) {
+      if (isNodeHidden(cur)) return false;
+      if (cur === stopAt) break;
+    }
+    return true;
+  };
   const visibleText = (root) => {
     const chunks = [];
     const walk = (node) => {
@@ -580,17 +633,7 @@ export function probePage({ selector }) {
         if (text && text.trim()) chunks.push(text);
         return;
       }
-      if (type !== 1) return;
-      if (skipTextTags.has(tagOf(node))) return;
-      if (hasAttr(node, "hidden") || getAttr(node, "aria-hidden") === "true")
-        return;
-      const style = getComputedStyle(node);
-      if (
-        style.display === "none" ||
-        style.visibility === "hidden" ||
-        Number(style.opacity) <= 0
-      )
-        return;
+      if (type !== 1 || isNodeHidden(node)) return;
       for (const child of childNodesOf(node)) walk(child);
     };
     walk(root);
@@ -631,7 +674,10 @@ export function probePage({ selector }) {
       const aria = sanitizeText(getAttr(el, "aria-label"));
       const heading = aria
         ? ""
-        : [...qsa(el, "h1, h2, h3")].map(visibleText).find(Boolean) || "";
+        : [...qsa(el, "h1, h2, h3")]
+            .filter((node) => isSubtreeVisible(node, el))
+            .map(visibleText)
+            .find(Boolean) || "";
       const cleanLabel = aria || heading || visibleText(el);
       const label =
         cleanLabel.length > 80 ? `${cleanLabel.slice(0, 77)}...` : cleanLabel;
@@ -641,7 +687,7 @@ export function probePage({ selector }) {
       return {
         selector: uniqueSelector(el),
         tag: elTag.toLowerCase(),
-        id: idOf(el) || null,
+        id: sanitizeText(idOf(el)) || null,
         label,
         box: {
           x: Math.round(rect.left),
@@ -754,10 +800,13 @@ export function probePage({ selector }) {
     };
   });
 
+  const docGetAnimationsFn = protoMethod(docProto, "getAnimations");
   const rawAnimations =
     scope && elProto.getAnimations
       ? elProto.getAnimations.call(scope, { subtree: true })
-      : document.getAnimations();
+      : docGetAnimationsFn
+        ? docGetAnimationsFn.call(document)
+        : [];
   let cssAnimation = 0;
   let cssTransition = 0;
   let waapi = 0;

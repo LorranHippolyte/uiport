@@ -200,7 +200,12 @@ export async function validate(options) {
           try {
             captureLimitations = await local
               .locator(`#${METADATA_ID}`)
-              .evaluate((el) => JSON.parse(el.textContent).limitations || []);
+              .evaluate((el) => {
+                const parsed = JSON.parse(el.textContent);
+                return Array.isArray(parsed?.limitations)
+                  ? parsed.limitations
+                  : [];
+              });
           } catch {
             throw new UiportError(
               "ARTIFACT_DAMAGED",
