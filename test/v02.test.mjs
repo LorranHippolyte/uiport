@@ -372,13 +372,13 @@ test(
 
 test(
   "probe handles human output, selector errors, canvas target, storage-state, clobbered forms and control-char sanitization",
-  { timeout: 60000 },
+  { timeout: 120000 },
   async (t) => {
     const temp = await fixture(t);
     const html = `<!doctype html>
 <html>
 <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body>
+<body style="min-height:1400px">
   <img name="querySelectorAll" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <img name="querySelector" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <img name="createRange" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
@@ -583,11 +583,30 @@ test(
       "--wait",
       "0",
       "--pre-js",
-      "const img = Element.prototype.querySelector.call(document.documentElement, 'img[name=getAnimations]'); document.body.remove(); document.documentElement.append(img);",
+      "const img = Element.prototype.querySelector.call(document.documentElement, 'img[name=getAnimations]'); document.body.remove(); document.documentElement.append(img); img.animate([{opacity:0.5},{opacity:1}], {duration:10000, iterations:Infinity});",
       "--json",
     ]);
     assert.equal(bodyless.code, 0, bodyless.stdout + bodyless.stderr);
-    assert.equal(typeof result(bodyless).animations.total, "number");
+    assert.ok(result(bodyless).animations.total >= 1);
+
+    const scrollCheck = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--max-scroll-steps",
+      "1",
+      "--pre-js",
+      "window.innerHeight = NaN;",
+      "--json",
+    ]);
+    assert.equal(scrollCheck.code, 0, scrollCheck.stdout + scrollCheck.stderr);
+    assert.equal(result(scrollCheck).scrollLimited, true);
 
     const canvasTarget = await cli([
       "probe",
@@ -865,36 +884,42 @@ test(
     assert.equal(damagedVal.code, 1);
     assert.equal(result(damagedVal).error.code, "ARTIFACT_DAMAGED");
 
-    const nonObjectDir = path.join(temp, "non-object-meta");
-    await fs.cp(baseDir, nonObjectDir, { recursive: true });
-    const nonObjectIndex = path.join(nonObjectDir, "index.html");
-    await fs.writeFile(
-      nonObjectIndex,
-      (await fs.readFile(nonObjectIndex, "utf8")).replace(
-        /<script type="application\/json" id="uiport-metadata">[\s\S]*?<\/script>/,
-        '<script type="application/json" id="uiport-metadata">null</script>',
-      ),
+    const baseHtml = await fs.readFile(
+      path.join(baseDir, "index.html"),
+      "utf8",
     );
-    const nonObjectVal = await cli(validateArgs(source.url, nonObjectDir));
-    assert.equal(nonObjectVal.code, 1);
-    assert.equal(result(nonObjectVal).error.code, "ARTIFACT_DAMAGED");
-    const nonObjectDiff = await cli([
-      "diff",
-      "--before",
-      baseDir,
-      "--after",
-      nonObjectDir,
-      "--json",
-    ]);
-    assert.equal(nonObjectDiff.code, 1);
-    assert.equal(result(nonObjectDiff).error.code, "ARTIFACT_DAMAGED");
-    const nonObjectInspect = await cli([
-      "inspect",
-      "--dir",
-      nonObjectDir,
-      "--json",
-    ]);
-    assert.equal(nonObjectInspect.code, 1);
-    assert.equal(result(nonObjectInspect).error.code, "ARTIFACT_DAMAGED");
+    const malformedPayloads = [
+      "[]",
+      '{"limitations":"not-array"}',
+      '{"limitations":[null]}',
+    ];
+    for (const [index, payload] of malformedPayloads.entries()) {
+      const badMetaDir = path.join(temp, `bad-meta-${index}`);
+      await fs.cp(baseDir, badMetaDir, { recursive: true });
+      await fs.writeFile(
+        path.join(badMetaDir, "index.html"),
+        baseHtml.replace(
+          /<script type="application\/json" id="uiport-metadata">[\s\S]*?<\/script>/,
+          () =>
+            `<script type="application/json" id="uiport-metadata">${payload}</script>`,
+        ),
+      );
+      const badVal = await cli(validateArgs(source.url, badMetaDir));
+      assert.equal(badVal.code, 1, payload);
+      assert.equal(result(badVal).error.code, "ARTIFACT_DAMAGED", payload);
+      const badDiff = await cli([
+        "diff",
+        "--before",
+        baseDir,
+        "--after",
+        badMetaDir,
+        "--json",
+      ]);
+      assert.equal(badDiff.code, 1, payload);
+      assert.equal(result(badDiff).error.code, "ARTIFACT_DAMAGED", payload);
+      const badInspect = await cli(["inspect", "--dir", badMetaDir, "--json"]);
+      assert.equal(badInspect.code, 1, payload);
+      assert.equal(result(badInspect).error.code, "ARTIFACT_DAMAGED", payload);
+    }
   },
 );

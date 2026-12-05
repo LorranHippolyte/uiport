@@ -320,13 +320,18 @@ test("safeErrorMessage redacts HTTP(S)/WS/FTP credentials, queries and fragments
   );
   const ansi = safeErrorMessage(
     new Error(
-      "failed \u001b[31mhttps://user:pass@app.example/cb?token=SECRET\u001b[0m and \u009b2J",
+      "failed \u001b[31mhttps://user:pass@app.example/cb?token=SECRET\u001b[0m and https://user:pass@app.example/plain\u001b[0m and \u009b2J",
     ),
   );
   // eslint-disable-next-line no-control-regex
   assert.ok(!/[\u0000-\u001f\u007f-\u009f]/.test(ansi));
-  assert.doesNotMatch(ansi, /pass|SECRET/);
+  assert.doesNotMatch(ansi, /pass|SECRET|%1B/i);
   assert.match(ansi, /https:\/\/app\.example\/cb/);
+  assert.match(ansi, /https:\/\/app\.example\/plain/);
+  assert.equal(
+    safeErrorMessage(new Error(`https://a.example/${"?".repeat(100000)}a`)),
+    "https://a.example/",
+  );
 });
 
 test("staging preserves nonempty destinations and cleans failed temporary output", async (t) => {
@@ -454,13 +459,33 @@ test("report formats diff width-only and height dimension mismatches distinctly"
     /390x844 — 20\.0% of the pixels differ, and the height differs by 24 px/,
   );
   assert.match(out, /1024x768 — 5\.0% of the pixels differ$/m);
+  const protoOut = report({
+    command: "inspect",
+    outputDirectory: "out",
+    elements: 1,
+    assets: 0,
+    limitations: [{ code: "constructor", message: "custom note" }],
+  });
+  assert.match(protoOut, /constructor — custom note/);
+  assert.doesNotMatch(protoOut, /function Object/);
 });
 
-test("inspect rejects non-object metadata JSON with ARTIFACT_DAMAGED", async (t) => {
+test("inspect rejects non-object or malformed metadata JSON with ARTIFACT_DAMAGED", async (t) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "uiport-inspect-"));
   t.after(() => fs.rm(temp, { recursive: true, force: true }));
-  for (const payload of ["null", "[]", '"text"', "42"]) {
-    const dir = path.join(temp, payload.replace(/[^a-z0-9]/gi, "_"));
+  const payloads = [
+    "null",
+    "[]",
+    '"text"',
+    "42",
+    '{"limitations":"not-array"}',
+    '{"limitations":[null]}',
+    '{"assets":"bad"}',
+    '{"assets":-1}',
+    '{"elements":{"toString":null,"valueOf":null}}',
+  ];
+  for (const [index, payload] of payloads.entries()) {
+    const dir = path.join(temp, `${index}-meta`);
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(
       path.join(dir, "index.html"),

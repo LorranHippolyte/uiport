@@ -52,8 +52,10 @@ export function safeErrorMessage(error) {
       // eslint-disable-next-line no-control-regex
       .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
       .replace(/(?:https?|wss?|ftp):\/\/[^\s<>"]+/gi, (match) => {
-        const trimmed = match.replace(/[`'),.;:!?]+$/, "");
-        const suffix = match.slice(trimmed.length);
+        let end = match.length;
+        while (end > 0 && "`'),.;:!?".includes(match[end - 1])) end--;
+        const trimmed = match.slice(0, end);
+        const suffix = match.slice(end);
         return `${redactedUrl(trimmed)}${suffix}`;
       })
       .trim() || "Operation failed"
@@ -221,14 +223,27 @@ export async function waitForPageStable(page, settleMs) {
     };
     const docProto = Object.getPrototypeOf(document);
     const fonts = protoGetter(docProto, "fonts")?.call(document);
+    const fontsReady = fonts
+      ? Promise.resolve()
+          .then(() => {
+            const readyGetter = protoGetter(
+              Object.getPrototypeOf(fonts),
+              "ready",
+            );
+            return readyGetter ? readyGetter.call(fonts) : fonts.ready;
+          })
+          .catch(() => {})
+      : undefined;
     const images = protoGetter(docProto, "images")?.call(document) || [];
     const decodeFn = HTMLImageElement.prototype.decode;
     await Promise.race([
       Promise.all([
-        fonts?.ready,
+        fontsReady,
         ...[...images].map((img) =>
           typeof decodeFn === "function"
-            ? decodeFn.call(img).catch(() => {})
+            ? Promise.resolve()
+                .then(() => decodeFn.call(img))
+                .catch(() => {})
             : undefined,
         ),
       ]),
@@ -267,7 +282,14 @@ export async function scrollForLazyContent(page, maxSteps = 80) {
     const scrollTo = (x, y) => {
       if (scrollToFn) scrollToFn.call(root, x, y);
     };
-    const step = Math.max(240, Math.floor(innerHeight * 0.7));
+    let vh;
+    try {
+      vh = Number(window.innerHeight);
+    } catch {
+      vh = 0;
+    }
+    const step =
+      Number.isFinite(vh) && vh > 0 ? Math.max(240, Math.floor(vh * 0.7)) : 240;
     let position = 0,
       count = 0;
     while (position < scrollHeightOf() && count < maxSteps) {

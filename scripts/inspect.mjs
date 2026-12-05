@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { UiportError } from "./errors.mjs";
-import { BEHAVIOR, METADATA_ID } from "./contract.mjs";
+import { BEHAVIOR, METADATA_ID, parseExportMetadata } from "./contract.mjs";
 
 /** Reads what an exported section carries, without opening a browser. */
 export async function inspect(options) {
@@ -30,9 +30,7 @@ export async function inspect(options) {
     );
   let metadata;
   try {
-    metadata = JSON.parse(match[1]);
-    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
-      throw new Error("Invalid metadata shape");
+    metadata = parseExportMetadata(match[1]);
   } catch {
     throw new UiportError(
       "ARTIFACT_DAMAGED",
@@ -41,7 +39,7 @@ export async function inspect(options) {
   }
   // The metadata carries the number of assets the capture recorded; the
   // directory is the fallback for an artifact written before it did.
-  let assets = Number.isInteger(metadata.assets) ? metadata.assets : undefined;
+  let assets = metadata.assets;
   if (assets === undefined)
     try {
       assets = (await fs.readdir(path.join(options.directory, "assets")))
@@ -49,9 +47,7 @@ export async function inspect(options) {
     } catch {
       assets = 0;
     }
-  const limitations = Array.isArray(metadata.limitations)
-    ? metadata.limitations
-    : [];
+  const limitations = metadata.limitations;
   return {
     command: "inspect",
     status: limitations.length ? "partial" : "complete",

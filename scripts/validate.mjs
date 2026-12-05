@@ -6,6 +6,7 @@ import {
   BEHAVIOR,
   LEGACY_ROOT_ATTR,
   METADATA_ID,
+  parseExportMetadata,
   ROOT_ATTR,
   ROOT_VALUE,
 } from "./contract.mjs";
@@ -198,20 +199,8 @@ export async function validate(options) {
         let captureLimitations = [];
         if (await local.locator(`#${METADATA_ID}`).count()) {
           try {
-            captureLimitations = await local
-              .locator(`#${METADATA_ID}`)
-              .evaluate((el) => {
-                const parsed = JSON.parse(el.textContent);
-                if (
-                  !parsed ||
-                  typeof parsed !== "object" ||
-                  Array.isArray(parsed)
-                )
-                  throw new Error("Invalid metadata shape");
-                return Array.isArray(parsed.limitations)
-                  ? parsed.limitations
-                  : [];
-              });
+            const raw = await local.locator(`#${METADATA_ID}`).textContent();
+            captureLimitations = parseExportMetadata(raw).limitations;
           } catch {
             throw new UiportError(
               "ARTIFACT_DAMAGED",

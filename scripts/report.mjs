@@ -39,7 +39,7 @@ const bytes = (value) => {
 const limitations = (list = []) =>
   list.map(
     (entry) =>
-      `  ! ${entry.code} — ${LIMITATION_ACTION[entry.code] || entry.message}`,
+      `  ! ${entry.code} — ${(Object.hasOwn(LIMITATION_ACTION, entry.code) && LIMITATION_ACTION[entry.code]) || entry.message}`,
   );
 
 /** @param {any} result */
