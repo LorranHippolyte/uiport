@@ -1,6 +1,6 @@
 # UIport support matrix
 
-This matrix describes the `0.1.x` CLI baseline together with unreleased `0.2.0` capabilities (`probe`, `--evidence-dir`, `--pixel-threshold`, `--pre-js`, `--pre-js-file`, `--reduced-motion`, `PRE_JS_FAILED`).
+This matrix describes the `0.2.0` CLI line, including `probe`, `--evidence-dir`, `--pixel-threshold`, `--pre-js`, `--pre-js-file`, `--reduced-motion` and `PRE_JS_FAILED`.
 
 UIport exports a rendered section or a selected whole page. It does not reconstruct a complete application backend or crawl a site. A successful capture is not a general proof of fidelity.
 

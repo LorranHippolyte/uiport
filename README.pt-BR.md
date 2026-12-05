@@ -33,7 +33,7 @@ npx uiport serve --dir ./minha-secao
 npx uiport validate --url "https://seu-site.example" --selector "#hero" --dir ./minha-secao --evidence-dir ./minha-secao-evidence
 ```
 
-Para uso frequente: `npm install -g uiport`, depois `uiport --help`. Fixe uma versão com `npx uiport@<versao>` quando precisar reproduzir capturas (`0.1.5` é a versão publicada atual no npm; `probe`, `--evidence-dir`, `--pixel-threshold`, `--pre-js`, `--pre-js-file` e `--reduced-motion` fazem parte da próxima versão `0.2.0` e já podem ser testados pelo repositório abaixo).
+Para uso frequente: `npm install -g uiport`, depois `uiport --help`. Fixe uma versão com `npx uiport@0.2.0` quando precisar reproduzir capturas.
 
 ## Usar com agentes de código
 
