@@ -52,8 +52,10 @@ export function safeErrorMessage(error) {
       // eslint-disable-next-line no-control-regex
       .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
       .replace(/(?:https?|wss?|ftp):\/\/[^\s<>"]+/gi, (match) => {
-        const trimmed = match.replace(/[`'`),.;:!?]+$/, "");
-        const suffix = match.slice(trimmed.length);
+        let end = match.length;
+        while (end > 0 && "`'),.;:!?".includes(match[end - 1])) end--;
+        const trimmed = match.slice(0, end);
+        const suffix = match.slice(end);
         return `${redactedUrl(trimmed)}${suffix}`;
       })
       .trim() || "Operation failed"
@@ -212,10 +214,38 @@ export async function waitForPageStable(page, settleMs) {
   // would not show, producing a false visual difference.
   await page.waitForLoadState("networkidle", { timeout: 2000 }).catch(() => {});
   await page.evaluate(async () => {
+    const protoGetter = (proto, prop) => {
+      for (let p = proto; p; p = Object.getPrototypeOf(p)) {
+        const desc = Object.getOwnPropertyDescriptor(p, prop);
+        if (desc?.get) return desc.get;
+      }
+      return null;
+    };
+    const docProto = Object.getPrototypeOf(document);
+    const fonts = protoGetter(docProto, "fonts")?.call(document);
+    const fontsReady = fonts
+      ? Promise.resolve()
+          .then(() => {
+            const readyGetter = protoGetter(
+              Object.getPrototypeOf(fonts),
+              "ready",
+            );
+            return readyGetter ? readyGetter.call(fonts) : fonts.ready;
+          })
+          .catch(() => {})
+      : undefined;
+    const images = protoGetter(docProto, "images")?.call(document) || [];
+    const decodeFn = HTMLImageElement.prototype.decode;
     await Promise.race([
       Promise.all([
-        document.fonts?.ready,
-        ...[...document.images].map((img) => img.decode?.().catch(() => {})),
+        fontsReady,
+        ...[...images].map((img) =>
+          typeof decodeFn === "function"
+            ? Promise.resolve()
+                .then(() => decodeFn.call(img))
+                .catch(() => {})
+            : undefined,
+        ),
       ]),
       new Promise((resolve) => setTimeout(resolve, 2000)),
     ]);
@@ -225,18 +255,51 @@ export async function waitForPageStable(page, settleMs) {
 
 export async function scrollForLazyContent(page, maxSteps = 80) {
   return page.evaluate(async (maxSteps) => {
-    const root = document.scrollingElement || document.documentElement;
-    const step = Math.max(240, Math.floor(innerHeight * 0.7));
+    const protoGetter = (proto, prop) => {
+      for (let p = proto; p; p = Object.getPrototypeOf(p)) {
+        const desc = Object.getOwnPropertyDescriptor(p, prop);
+        if (desc?.get) return desc.get;
+      }
+      return null;
+    };
+    const protoMethod = (proto, prop) => {
+      for (let p = proto; p; p = Object.getPrototypeOf(p)) {
+        const desc = Object.getOwnPropertyDescriptor(p, prop);
+        if (typeof desc?.value === "function") return desc.value;
+      }
+      return null;
+    };
+    const docProto = Object.getPrototypeOf(document);
+    const elProto = Element.prototype;
+    const root =
+      protoGetter(docProto, "scrollingElement")?.call(document) ||
+      protoGetter(docProto, "documentElement")?.call(document);
+    if (!root) return false;
+    const scrollHeightGetter = protoGetter(elProto, "scrollHeight");
+    const scrollToFn = protoMethod(elProto, "scrollTo");
+    const scrollHeightOf = () =>
+      scrollHeightGetter ? scrollHeightGetter.call(root) : 0;
+    const scrollTo = (x, y) => {
+      if (scrollToFn) scrollToFn.call(root, x, y);
+    };
+    let vh;
+    try {
+      vh = Number(window.innerHeight);
+    } catch {
+      vh = 0;
+    }
+    const step =
+      Number.isFinite(vh) && vh > 0 ? Math.max(240, Math.floor(vh * 0.7)) : 240;
     let position = 0,
       count = 0;
-    while (position < root.scrollHeight && count < maxSteps) {
-      root.scrollTo(0, position);
+    while (position < scrollHeightOf() && count < maxSteps) {
+      scrollTo(0, position);
       await new Promise((resolve) => setTimeout(resolve, 30));
       position += step;
       count++;
     }
-    const truncated = position < root.scrollHeight;
-    root.scrollTo(0, 0);
+    const truncated = position < scrollHeightOf();
+    scrollTo(0, 0);
     return truncated;
   }, maxSteps);
 }

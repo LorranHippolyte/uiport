@@ -372,17 +372,21 @@ test(
 
 test(
   "probe handles human output, selector errors, canvas target, storage-state, clobbered forms and control-char sanitization",
-  { timeout: 60000 },
+  { timeout: 120000 },
   async (t) => {
     const temp = await fixture(t);
     const html = `<!doctype html>
 <html>
 <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body>
+<body style="min-height:1400px">
   <img name="querySelectorAll" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <img name="querySelector" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <img name="createRange" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <img name="getAnimations" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="images" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="fonts" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="scrollingElement" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="scrollingElement" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <iframe src="about:blank" style="width:400px;height:140px"></iframe>
   <form id="checkout" style="width:420px;height:120px">
     <input type="hidden" name="id" value="99">
@@ -399,12 +403,22 @@ test(
     <input type="hidden" name="checkVisibility" value="1">
     <span>Clobbered Form</span>
   </form>
+  <form id="hidden-clobber-form" style="opacity:0;width:200px;height:80px">
+    <input type="hidden" name="checkVisibility" value="1">
+    <input type="hidden" name="getBoundingClientRect" value="1">
+    <span>Hidden Form</span>
+  </form>
   <section id="sec-hidden-headings" style="width:320px;height:120px">
     <div hidden><h2>SECRET_HIDDEN_HEADING</h2></div>
     <div style="display:none"><h3>SECRET_DISPLAY_NONE</h3></div>
+    <div style="content-visibility:hidden"><h2>SECRET_CONTENT_VIS</h2></div>
+    <div style="opacity:0"><h2>SECRET_OPACITY_ZERO</h2></div>
+    <canvas width="80" height="40"><h2>SECRET_CANVAS_FALLBACK</h2></canvas>
+    <video width="80" height="40"><h2>SECRET_VIDEO_FALLBACK</h2></video>
     <p>Visible Body Copy</p>
   </section>
   <section data-testid="card\u001b[31m" style="width:300px;height:100px"><h3>Card Label</h3></section>
+  <section id="c1\u009bid" style="width:240px;height:80px"><h3>C1 Section</h3></section>
   <section id="sec-a" style="width:300px;height:120px"><h2>Alpha</h2></section>
   <section id="sec-b" style="width:300px;height:120px"><h2>Beta</h2></section>
   <canvas id="c" width="200" height="80" style="width:200px;height:80px"></canvas>
@@ -476,7 +490,7 @@ test(
     assert.equal(hiddenHeadings.label, "Visible Body Copy");
     assert.doesNotMatch(
       hiddenHeadings.label,
-      /SECRET_HIDDEN_HEADING|SECRET_DISPLAY_NONE/,
+      /SECRET_HIDDEN_HEADING|SECRET_DISPLAY_NONE|SECRET_CONTENT_VIS|SECRET_OPACITY_ZERO|SECRET_CANVAS_FALLBACK|SECRET_VIDEO_FALLBACK/,
     );
     const cardCandidate = data.candidates.find((c) => c.label === "Card Label");
     assert.ok(cardCandidate, probedJson.stdout);
@@ -486,7 +500,12 @@ test(
       'section[data-testid="card\\1b [31m"]',
     );
     assert.ok(!cardCandidate.selector.includes("\u001b"));
+    const c1Candidate = data.candidates.find((c) => c.label === "C1 Section");
+    assert.ok(c1Candidate, probedJson.stdout);
+    assert.equal(c1Candidate.selector, "#c1\\9b id");
+    assert.equal(c1Candidate.id, "c1 id");
     assert.ok(!probedJson.stdout.includes("\u001b"));
+    assert.ok(!probedJson.stdout.includes("\u009b"));
 
     const probedHuman = await cli([
       "probe",
@@ -530,6 +549,64 @@ test(
     assert.equal(clobberedData.selected.visible, true);
     assert.equal(clobberedData.selected.width, 280);
     assert.equal(clobberedData.selected.height, 90);
+
+    const hiddenClobbered = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--selector",
+      "#hidden-clobber-form",
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(
+      hiddenClobbered.code,
+      0,
+      hiddenClobbered.stdout + hiddenClobbered.stderr,
+    );
+    assert.equal(result(hiddenClobbered).selected.visible, false);
+    assert.equal(result(hiddenClobbered).selected.hidden, true);
+
+    const bodyless = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--pre-js",
+      "const img = Element.prototype.querySelector.call(document.documentElement, 'img[name=getAnimations]'); document.body.remove(); document.documentElement.append(img); img.animate([{opacity:0.5},{opacity:1}], {duration:10000, iterations:Infinity});",
+      "--json",
+    ]);
+    assert.equal(bodyless.code, 0, bodyless.stdout + bodyless.stderr);
+    assert.ok(result(bodyless).animations.total >= 1);
+
+    const scrollCheck = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--max-scroll-steps",
+      "1",
+      "--pre-js",
+      "window.innerHeight = NaN;",
+      "--json",
+    ]);
+    assert.equal(scrollCheck.code, 0, scrollCheck.stdout + scrollCheck.stderr);
+    assert.equal(result(scrollCheck).scrollLimited, true);
 
     const canvasTarget = await cli([
       "probe",
@@ -806,5 +883,43 @@ test(
     const damagedVal = await cli(validateArgs(source.url, damagedDir));
     assert.equal(damagedVal.code, 1);
     assert.equal(result(damagedVal).error.code, "ARTIFACT_DAMAGED");
+
+    const baseHtml = await fs.readFile(
+      path.join(baseDir, "index.html"),
+      "utf8",
+    );
+    const malformedPayloads = [
+      "[]",
+      '{"limitations":"not-array"}',
+      '{"limitations":[null]}',
+    ];
+    for (const [index, payload] of malformedPayloads.entries()) {
+      const badMetaDir = path.join(temp, `bad-meta-${index}`);
+      await fs.cp(baseDir, badMetaDir, { recursive: true });
+      await fs.writeFile(
+        path.join(badMetaDir, "index.html"),
+        baseHtml.replace(
+          /<script type="application\/json" id="uiport-metadata">[\s\S]*?<\/script>/,
+          () =>
+            `<script type="application/json" id="uiport-metadata">${payload}</script>`,
+        ),
+      );
+      const badVal = await cli(validateArgs(source.url, badMetaDir));
+      assert.equal(badVal.code, 1, payload);
+      assert.equal(result(badVal).error.code, "ARTIFACT_DAMAGED", payload);
+      const badDiff = await cli([
+        "diff",
+        "--before",
+        baseDir,
+        "--after",
+        badMetaDir,
+        "--json",
+      ]);
+      assert.equal(badDiff.code, 1, payload);
+      assert.equal(result(badDiff).error.code, "ARTIFACT_DAMAGED", payload);
+      const badInspect = await cli(["inspect", "--dir", badMetaDir, "--json"]);
+      assert.equal(badInspect.code, 1, payload);
+      assert.equal(result(badInspect).error.code, "ARTIFACT_DAMAGED", payload);
+    }
   },
 );

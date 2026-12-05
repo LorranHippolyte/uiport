@@ -13,6 +13,7 @@ import {
   BEHAVIOR,
   LEGACY_ROOT_ATTR,
   METADATA_ID,
+  parseExportMetadata,
   ROOT_ATTR,
   ROOT_VALUE,
 } from "./contract.mjs";
@@ -50,13 +51,7 @@ async function readMetadata(directory) {
       `The exported section has no UIport metadata: ${file}`,
     );
   try {
-    const parsed = JSON.parse(match[1]);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      throw new Error("Invalid metadata shape");
-    return {
-      ...parsed,
-      limitations: Array.isArray(parsed.limitations) ? parsed.limitations : [],
-    };
+    return parseExportMetadata(match[1]);
   } catch {
     throw new UiportError(
       "ARTIFACT_DAMAGED",

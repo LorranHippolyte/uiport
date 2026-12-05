@@ -18,6 +18,8 @@ import {
   safeErrorMessage,
 } from "../scripts/lib.mjs";
 import { guardStdout } from "../scripts/stdout.mjs";
+import { inspect } from "../scripts/inspect.mjs";
+import { report } from "../scripts/report.mjs";
 
 test("the stdout guard routes writes to the diagnostics channel and restores stdout", () => {
   const original = process.stdout.write;
@@ -318,13 +320,18 @@ test("safeErrorMessage redacts HTTP(S)/WS/FTP credentials, queries and fragments
   );
   const ansi = safeErrorMessage(
     new Error(
-      "failed \u001b[31mhttps://user:pass@app.example/cb?token=SECRET\u001b[0m and \u009b2J",
+      "failed \u001b[31mhttps://user:pass@app.example/cb?token=SECRET\u001b[0m and https://user:pass@app.example/plain\u001b[0m and \u009b2J",
     ),
   );
   // eslint-disable-next-line no-control-regex
   assert.ok(!/[\u0000-\u001f\u007f-\u009f]/.test(ansi));
-  assert.doesNotMatch(ansi, /pass|SECRET/);
+  assert.doesNotMatch(ansi, /pass|SECRET|%1B/i);
   assert.match(ansi, /https:\/\/app\.example\/cb/);
+  assert.match(ansi, /https:\/\/app\.example\/plain/);
+  assert.equal(
+    safeErrorMessage(new Error(`https://a.example/${"?".repeat(100000)}a`)),
+    "https://a.example/",
+  );
 });
 
 test("staging preserves nonempty destinations and cleans failed temporary output", async (t) => {
@@ -413,5 +420,78 @@ test("browser failures give actionable instructions", async () => {
   } finally {
     if (current === undefined) delete process.env.UIPORT_BROWSER_PATH;
     else process.env.UIPORT_BROWSER_PATH = current;
+  }
+});
+
+test("report formats diff width-only and height dimension mismatches distinctly", () => {
+  const out = report({
+    command: "diff",
+    results: [
+      {
+        viewport: "800x600",
+        identical: false,
+        differenceRatio: 0.1,
+        dimensionsMatch: false,
+        heightDifference: 0,
+      },
+      {
+        viewport: "390x844",
+        identical: false,
+        differenceRatio: 0.2,
+        dimensionsMatch: false,
+        heightDifference: 24,
+      },
+      {
+        viewport: "1024x768",
+        identical: false,
+        differenceRatio: 0.05,
+      },
+    ],
+    limitations: { added: [], removed: [] },
+  });
+  assert.match(
+    out,
+    /800x600 — 10\.0% of the pixels differ, and the dimensions differ/,
+  );
+  assert.doesNotMatch(out, /by 0 px/);
+  assert.match(
+    out,
+    /390x844 — 20\.0% of the pixels differ, and the height differs by 24 px/,
+  );
+  assert.match(out, /1024x768 — 5\.0% of the pixels differ$/m);
+  const protoOut = report({
+    command: "inspect",
+    outputDirectory: "out",
+    elements: 1,
+    assets: 0,
+    limitations: [{ code: "constructor", message: "custom note" }],
+  });
+  assert.match(protoOut, /constructor — custom note/);
+  assert.doesNotMatch(protoOut, /function Object/);
+});
+
+test("inspect rejects non-object or malformed metadata JSON with ARTIFACT_DAMAGED", async (t) => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "uiport-inspect-"));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const payloads = [
+    "null",
+    "[]",
+    '"text"',
+    "42",
+    '{"limitations":"not-array"}',
+    '{"limitations":[null]}',
+    '{"assets":"bad"}',
+    '{"assets":-1}',
+    '{"elements":{"toString":null,"valueOf":null}}',
+  ];
+  for (const [index, payload] of payloads.entries()) {
+    const dir = path.join(temp, `${index}-meta`);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "index.html"),
+      `<!doctype html><script type="application/json" id="uiport-metadata">${payload}</script>`,
+    );
+    const err = await inspect({ directory: dir }).catch((e) => e);
+    assert.equal(err.code, "ARTIFACT_DAMAGED", payload);
   }
 });
