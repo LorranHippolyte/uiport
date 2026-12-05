@@ -96,7 +96,7 @@ node bin/cli.mjs capture --url "<URL>" --selector "<SELETOR>" --out "./extractio
 
 Ajuste `--locale`, `--color-scheme`, `--reduced-motion` e `--viewports` conforme a origem e use os mesmos valores na validação. Para fechar overlays/banners ou revelar abas na origem antes da rolagem e da captura, use `--pre-js "<CODIGO>"` ou `--pre-js-file "<ARQUIVO>"` (nunca copiados para a entrega). A captura não sobrescreve uma pasta existente com conteúdo. `UIPORT_BROWSER_PATH` permite escolher o executável do navegador; a instalação do Chromium é explícita.
 
-Os subcomandos e flags da linha `0.1.5` podem ser executados com `npx uiport@0.1.5` no lugar de `node bin/cli.mjs`. Os recursos em desenvolvimento (`probe`, `--pre-js`, `--pre-js-file`, `--reduced-motion`, `--evidence-dir`, `--pixel-threshold`) exigem o checkout local ou uma versão `0.2.0+`. Consulte os [comandos e opções](README.pt-BR.md) ou execute `node bin/cli.mjs --help`.
+Os subcomandos e flags da versão `0.2.0` podem ser executados com `npx uiport@0.2.0` no lugar de `node bin/cli.mjs`. Consulte os [comandos e opções](README.pt-BR.md) ou execute `node bin/cli.mjs --help`.
 
 Confira o seletor antes de capturar, sem escrever nada:
 

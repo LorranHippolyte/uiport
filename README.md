@@ -33,7 +33,7 @@ npx uiport serve --dir ./my-section
 npx uiport validate --url "https://your-site.example" --selector "#hero" --dir ./my-section --evidence-dir ./my-section-evidence
 ```
 
-For repeated use: `npm install -g uiport`, then `uiport --help`. Pin a version with `npx uiport@<version>` when you need repeatable captures (`0.1.5` is the current published npm release; `probe`, `--evidence-dir`, `--pixel-threshold`, `--pre-js`, `--pre-js-file` and `--reduced-motion` are part of the upcoming `0.2.0` release and can be run from source below).
+For repeated use: `npm install -g uiport`, then `uiport --help`. Pin a version with `npx uiport@0.2.0` when you need repeatable captures.
 
 ## Use with a coding agent
 

@@ -2,7 +2,7 @@
 
 Notable changes are documented here. Versions follow Semantic Versioning.
 
-## [Unreleased]
+## [0.2.0] — 2026-12-05
 
 ### Added
 - `uiport probe --url URL` to inspect visible container candidates, unique selectors, loaded/declared fonts, detected visual libraries, canvases and active/declared animations without writing files.
@@ -14,6 +14,12 @@ Notable changes are documented here. Versions follow Semantic Versioning.
 ### Changed
 - `README.md` and `README.pt-BR.md` now lead with the core problem statement, scannable capability summary, `npx skills add` setup and the `probe` / `--evidence-dir` workflow while preserving all honest scope limits.
 - Unified pixelmatch comparison and dimension checks across `validate` and `diff` in `scripts/evidence.mjs`.
+- Updated pinned `playwright-core` to `1.65.2`.
+
+### Fixed
+- Validated `#uiport-metadata` object and field shapes uniformly across `validate`, `diff` and `inspect` via `parseExportMetadata`, rejecting non-object or malformed payloads with `ARTIFACT_DAMAGED` and guarding prototype-key lookups in `report`.
+- Hardened `probe`, `measureRoot`, `waitForPageStable` and `scrollForLazyContent` against DOM clobbering and non-finite `window.innerHeight`, excluded hidden ancestor headings and non-rendered media fallback text from candidate labels, and stripped C0/C1 control characters across selectors, labels and operational errors.
+- Replaced the trailing-punctuation regex in `safeErrorMessage` with a linear backward scan, broadened URL redaction to `ws://`/`wss://`/`ftp://`, and hardened `--evidence-dir` overlap checks and `--pre-js-file` non-blocking file reads.
 
 ## [0.1.5] — 2026-11-29
 

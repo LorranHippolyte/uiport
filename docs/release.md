@@ -27,6 +27,6 @@ That bootstrap is not an official release and did not have the same provenance g
 
 ## Verify and announce
 
-Confirm the registry reports the intended version under `latest`, the expected maintainer and repository, and an attestation bound to the reviewed GitHub commit. Then exercise the version being released (for example, `npx uiport@0.1.5`) capture/serve/validate in a clean consumer directory, not only help. Create the corresponding GitHub release from the same tag. The launch kit was sent for 0.1.5; update it before the next release, and send community messages only with explicit authorization.
+Confirm the registry reports the intended version under `latest`, the expected maintainer and repository, and an attestation bound to the reviewed GitHub commit. Then exercise the version being released (for example, `npx uiport@0.2.0`) capture/serve/validate in a clean consumer directory, not only help. Create the corresponding GitHub release from the same tag. The launch kit was sent for 0.1.5; update it before the next release, and send community messages only with explicit authorization.
 
 Each npm name/version pair is immutable after publication. Stop on mismatched version, failing checks or missing review; do not reuse a published version.
