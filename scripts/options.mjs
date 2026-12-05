@@ -1,7 +1,12 @@
 // @ts-check
+import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { TextDecoder } from "node:util";
 import { UiportError } from "./errors.mjs";
+import { canonicalPath, isSameOrWithin } from "./lib.mjs";
+
+const PRE_JS_MAX_BYTES = 256 * 1024;
 
 export const common = ["json", "help", "version"];
 export const browserOptions = [
@@ -11,6 +16,7 @@ export const browserOptions = [
   "wait",
   "locale",
   "color-scheme",
+  "reduced-motion",
   "timeout",
 ];
 export const allowed = {
@@ -24,15 +30,21 @@ export const allowed = {
     "max-scroll-steps",
     "dry-run",
     "storage-state",
+    "pre-js",
+    "pre-js-file",
   ],
   validate: [
     ...common,
     ...browserOptions,
     "dir",
     "max-diff-ratio",
+    "pixel-threshold",
     "allow-external",
     "max-scroll-steps",
     "storage-state",
+    "pre-js",
+    "pre-js-file",
+    "evidence-dir",
   ],
   serve: [...common, "dir", "port"],
   inspect: [...common, "dir"],
@@ -46,6 +58,17 @@ export const allowed = {
     "timeout",
     "locale",
     "color-scheme",
+    "reduced-motion",
+    "pixel-threshold",
+    "evidence-dir",
+  ],
+  probe: [
+    ...common,
+    ...browserOptions,
+    "max-scroll-steps",
+    "storage-state",
+    "pre-js",
+    "pre-js-file",
   ],
   browser: common,
 };
@@ -136,8 +159,101 @@ export async function storageState(value) {
   return file;
 }
 
+/**
+ * Reads an optional source-only setup script from inline code or a file.
+ * @param {string | boolean | undefined} codeArg
+ * @param {string | boolean | undefined} fileArg
+ * @returns {Promise<string | undefined>}
+ */
+async function readPreJs(codeArg, fileArg) {
+  if (typeof codeArg === "string" && typeof fileArg === "string")
+    throw new UiportError(
+      "USAGE_INVALID",
+      "Use either --pre-js or --pre-js-file, not both",
+    );
+  if (typeof codeArg === "string") {
+    if (!codeArg.trim())
+      throw new UiportError("USAGE_INVALID", "--pre-js must not be empty");
+    if (Buffer.byteLength(codeArg, "utf8") > PRE_JS_MAX_BYTES)
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--pre-js exceeds the 256 KiB limit",
+      );
+    return codeArg;
+  }
+  if (typeof fileArg === "string") {
+    const file = path.resolve(fileArg);
+    /** @type {import('node:fs/promises').FileHandle | undefined} */
+    let handle;
+    let buffer;
+    let total = 0;
+    try {
+      handle = await fs.open(
+        file,
+        fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK || 0),
+      );
+      const stat = await handle.stat();
+      if (!stat.isFile())
+        throw new UiportError(
+          "USAGE_INVALID",
+          "The --pre-js-file could not be read",
+        );
+      if (stat.size > PRE_JS_MAX_BYTES)
+        throw new UiportError(
+          "USAGE_INVALID",
+          "--pre-js-file exceeds the 256 KiB limit",
+        );
+      buffer = Buffer.allocUnsafe(PRE_JS_MAX_BYTES + 1);
+      while (total <= PRE_JS_MAX_BYTES) {
+        const { bytesRead } = await handle.read(
+          buffer,
+          total,
+          PRE_JS_MAX_BYTES + 1 - total,
+          null,
+        );
+        if (bytesRead === 0) break;
+        total += bytesRead;
+      }
+    } catch (error) {
+      if (error instanceof UiportError) throw error;
+      throw new UiportError(
+        "USAGE_INVALID",
+        "The --pre-js-file could not be read",
+        { cause: error },
+      );
+    } finally {
+      await handle?.close().catch(() => {});
+    }
+    if (total > PRE_JS_MAX_BYTES)
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--pre-js-file exceeds the 256 KiB limit",
+      );
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(
+        buffer.subarray(0, total),
+      );
+    } catch {
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--pre-js-file must be valid UTF-8",
+      );
+    }
+    if (!text.trim())
+      throw new UiportError("USAGE_INVALID", "The --pre-js-file is empty");
+    return text;
+  }
+  return undefined;
+}
+
 /** @param {unknown} value @param {string} key @param {number} fallback @param {number} min @param {number} max */
 export function numeric(value, key, fallback, min, max) {
+  if (typeof value === "string" && !value.trim())
+    throw new UiportError(
+      "USAGE_INVALID",
+      `--${key} must be a finite number between ${min} and ${max}`,
+    );
   const n = value === undefined ? fallback : Number(value);
   if (typeof value === "boolean" || !Number.isFinite(n) || n < min || n > max) {
     throw new UiportError(
@@ -177,7 +293,12 @@ export function parseViewports(value = "1440x900,1024x768,768x1024,375x812") {
 
 /** @param {string} value */
 export function httpUrl(value) {
-  const url = new URL(value);
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new UiportError("USAGE_INVALID", "--url must be a valid HTTP(S) URL");
+  }
   if (
     !["http:", "https:"].includes(url.protocol) ||
     url.username ||
@@ -206,10 +327,14 @@ export function httpUrl(value) {
  * @property {number} timeoutMs
  * @property {string} locale
  * @property {'light' | 'dark'} colorScheme
+ * @property {'no-preference' | 'reduce'} reducedMotion
+ * @property {string | undefined} preJs
+ * @property {string | undefined} evidenceDir
  * @property {number} maxResourceBytes
  * @property {number} maxTotalBytes
  * @property {number} maxScrollSteps
  * @property {number} maximumDifferenceRatio
+ * @property {number} pixelThreshold
  * @property {boolean} allowExternal
  * @property {number} port
  */
@@ -236,6 +361,11 @@ export async function optionsFor(command, args) {
     colorScheme: /** @type {'light' | 'dark'} */ (
       args["color-scheme"] || "light"
     ),
+    reducedMotion: /** @type {'no-preference' | 'reduce'} */ (
+      args["reduced-motion"] || "no-preference"
+    ),
+    preJs: undefined,
+    evidenceDir: undefined,
     maxResourceBytes:
       numeric(args["max-resource-mb"], "max-resource-mb", 20, 0.001, 100) *
       1024 *
@@ -258,6 +388,13 @@ export async function optionsFor(command, args) {
       0,
       1,
     ),
+    pixelThreshold: numeric(
+      args["pixel-threshold"],
+      "pixel-threshold",
+      0.1,
+      0,
+      1,
+    ),
     allowExternal: args["allow-external"] === true,
     port: numeric(args.port, "port", 4173, 0, 65535),
   };
@@ -265,6 +402,11 @@ export async function optionsFor(command, args) {
     throw new UiportError(
       "USAGE_INVALID",
       "--color-scheme must be light or dark",
+    );
+  if (!["no-preference", "reduce"].includes(options.reducedMotion))
+    throw new UiportError(
+      "USAGE_INVALID",
+      "--reduced-motion must be no-preference or reduce",
     );
   if (
     !Number.isInteger(options.port) ||
@@ -274,10 +416,22 @@ export async function optionsFor(command, args) {
       "USAGE_INVALID",
       "--port and --max-scroll-steps must be integers",
     );
-  if (command === "capture" || command === "validate") {
+  if (command === "capture" || command === "validate" || command === "probe") {
     options.sourceUrl = httpUrl(required(args, "url"));
-    options.selector = required(args, "selector");
+    if (command === "probe") {
+      if (typeof args.selector === "string") {
+        if (!args.selector.trim())
+          throw new UiportError(
+            "USAGE_INVALID",
+            "--selector must not be empty",
+          );
+        options.selector = args.selector.trim();
+      }
+    } else {
+      options.selector = required(args, "selector");
+    }
     options.storageState = await storageState(args["storage-state"]);
+    options.preJs = await readPreJs(args["pre-js"], args["pre-js-file"]);
   }
   if (command === "diff") {
     options.before = path.resolve(required(args, "before"));
@@ -292,5 +446,33 @@ export async function optionsFor(command, args) {
     options.directory = path.resolve(
       required(args, command === "capture" ? "out" : "dir"),
     );
+  if (
+    (command === "validate" || command === "diff") &&
+    typeof args["evidence-dir"] === "string"
+  ) {
+    if (!args["evidence-dir"].trim())
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--evidence-dir must not be empty",
+      );
+    const evidenceDir = path.resolve(args["evidence-dir"].trim());
+    const targets =
+      command === "validate"
+        ? [options.directory]
+        : [options.before, options.after];
+    const canonicalEvidence = await canonicalPath(evidenceDir);
+    const canonicalTargets = await Promise.all(targets.map(canonicalPath));
+    /** @param {string} a @param {string} b */
+    const overlaps = (a, b) => isSameOrWithin(a, b) || isSameOrWithin(b, a);
+    if (
+      targets.some((target) => overlaps(target, evidenceDir)) ||
+      canonicalTargets.some((target) => overlaps(target, canonicalEvidence))
+    )
+      throw new UiportError(
+        "USAGE_INVALID",
+        "--evidence-dir must be separate from the exported directory",
+      );
+    options.evidenceDir = evidenceDir;
+  }
   return options;
 }

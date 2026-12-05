@@ -12,6 +12,8 @@ export const CODES = {
     "The selector matched more than one element. Narrow it, or capture the whole page with `--selector body`.",
   TIMEOUT:
     "The operation exceeded its deadline. Raise `--timeout` or reduce `--viewports`.",
+  PRE_JS_FAILED:
+    "The --pre-js script threw an error on the source page. Check the script or selector.",
   CANCELLED: "The operation was cancelled.",
   SOURCE_UNREACHABLE:
     "The source page could not be loaded. Check the address and that the page is reachable.",

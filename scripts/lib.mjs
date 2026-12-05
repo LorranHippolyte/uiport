@@ -14,13 +14,11 @@ export const escapeHtml = (value) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 export const serializeAttributes = (attributes) =>
   attributes
-    .map(
-      ({ name, value }) =>
-        ` ${name}="${escapeHtml(value).replaceAll("'", "&#39;")}"`,
-    )
+    .map(({ name, value }) => ` ${name}="${escapeHtml(value)}"`)
     .join("");
 export const jsonForInlineScript = (value) =>
   JSON.stringify(value)
@@ -46,10 +44,20 @@ export function redactedUrl(value) {
 }
 export function safeErrorMessage(error) {
   // Keep the useful first line, excluding Playwright's verbose call log and
-  // source snippets. Redact every URL, not just the originally requested one.
-  return String(error?.message || "Operation failed")
-    .split(/[\r\n]/, 1)[0]
-    .replace(/https?:\/\/[^\s<>"'`]+/gi, (url) => redactedUrl(url));
+  // source snippets. Strip C0/C1 controls before URL redaction so embedded
+  // escape bytes cannot attach to a URL match, then redact every URL.
+  return (
+    String(error?.message || "Operation failed")
+      .split(/[\r\n]/, 1)[0]
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+      .replace(/(?:https?|wss?|ftp):\/\/[^\s<>"]+/gi, (match) => {
+        const trimmed = match.replace(/[`'`),.;:!?]+$/, "");
+        const suffix = match.slice(trimmed.length);
+        return `${redactedUrl(trimmed)}${suffix}`;
+      })
+      .trim() || "Operation failed"
+  );
 }
 export function limitation(list, code, message) {
   if (!list.some((item) => item.code === code && item.message === message))
@@ -147,6 +155,53 @@ export async function stageOutput(directory) {
         await fs.mkdir(destination, { recursive: true }).catch(() => {});
     },
   };
+}
+
+export async function canonicalPath(targetPath) {
+  let current = path.resolve(targetPath);
+  const tail = [];
+  while (true) {
+    try {
+      const resolved = await fs.realpath(current);
+      return tail.length ? path.join(resolved, ...tail) : resolved;
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return path.resolve(targetPath);
+      tail.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+export function isSameOrWithin(parent, child) {
+  const normalize = (value) => {
+    const resolved = path.resolve(value);
+    return process.platform === "darwin" || process.platform === "win32"
+      ? resolved.toLowerCase()
+      : resolved;
+  };
+  const rel = path.relative(normalize(parent), normalize(child));
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
+  );
+}
+
+export async function runPreJs(page, code, settleMs, life) {
+  if (!code) return;
+  try {
+    await page.evaluate(`(async () => {\n${code}\n})().then(() => undefined)`);
+  } catch (error) {
+    throw (
+      life?.failure() ||
+      new UiportError(
+        "PRE_JS_FAILED",
+        `The --pre-js script failed: ${safeErrorMessage(error)}`,
+        { cause: error },
+      )
+    );
+  }
+  await waitForPageStable(page, settleMs);
 }
 
 export async function waitForPageStable(page, settleMs) {

@@ -82,16 +82,26 @@ export function report(result) {
       // The pixels are only the reason when the pixels are the reason.
       if (visual.pass === false)
         lines.push(
-          `  ! ${entry.viewport} — ${(visual.differenceRatio * 100).toFixed(1)}% of the pixels differ (limit ${(visual.maximumDifferenceRatio * 100).toFixed(0)}%)`,
+          visual.dimensionsMatch === false
+            ? `  ! ${entry.viewport} — dimensions do not match; ${(visual.differenceRatio * 100).toFixed(1)}% of the pixels differ (limit ${(visual.maximumDifferenceRatio * 100).toFixed(0)}%)`
+            : `  ! ${entry.viewport} — ${(visual.differenceRatio * 100).toFixed(1)}% of the pixels differ (limit ${(visual.maximumDifferenceRatio * 100).toFixed(0)}%)`,
         );
       if (entry.network && entry.network.pass === false)
         lines.push(
           `  ! ${entry.viewport} — the exported page made a request it could not satisfy`,
         );
+      if (entry.scrollLimited)
+        lines.push(
+          `  ! ${entry.viewport} — lazy-loading scroll reached its limit (--max-scroll-steps)`,
+        );
       for (const error of entry.errors || []) lines.push(`    ${error}`);
       for (const url of entry.network?.failedRequests || [])
         lines.push(`    failed request: ${url}`);
+      if (entry.evidence?.compare)
+        lines.push(`    sheet: ${entry.evidence.compare}`);
     }
+    if (result.evidenceDirectory)
+      lines.push(`  evidence: ${result.evidenceDirectory}`);
     lines.push(...limitations([...collected.values()]));
     lines.push(...limitations(result.limitations));
     lines.push("  behavior: not tested; inspect the interactions yourself");
@@ -108,21 +118,77 @@ export function report(result) {
       lines.push(
         `UIport: the two exports differ — ${changed.length} of ${result.results.length} ${views} with different pixels, ${added.length} limitation(s) added and ${removed.length} removed`,
       );
-      for (const entry of changed)
+      for (const entry of changed) {
+        const sizeNote = entry.dimensionsMatch
+          ? ""
+          : entry.heightDifference > 0
+            ? `, and the height differs by ${entry.heightDifference} px`
+            : ", and the dimensions differ";
         lines.push(
-          `  ! ${entry.viewport} — ${(entry.differenceRatio * 100).toFixed(1)}% of the pixels differ${entry.dimensionsMatch ? "" : `, and the height differs by ${entry.heightDifference} px`}`,
+          `  ! ${entry.viewport} — ${(entry.differenceRatio * 100).toFixed(1)}% of the pixels differ${sizeNote}`,
         );
+        if (entry.evidence?.compare)
+          lines.push(`    sheet: ${entry.evidence.compare}`);
+      }
       for (const entry of added)
         lines.push(`  + ${entry.code} — reported only by the second export`);
       for (const entry of removed)
         lines.push(`  - ${entry.code} — reported only by the first export`);
     }
+    if (result.evidenceDirectory)
+      lines.push(`  evidence: ${result.evidenceDirectory}`);
   } else if (result.command === "inspect") {
     lines.push(`UIport: ${result.outputDirectory}`);
     lines.push(
       `  ${result.elements ?? "?"} elements · ${result.assets ?? 0} asset${result.assets === 1 ? "" : "s"}`,
     );
     lines.push(...limitations(result.limitations));
+  } else if (result.command === "probe") {
+    lines.push(`UIport: probed ${result.source} (${result.viewport})`);
+    if (result.selected) {
+      const s = result.selected;
+      lines.push(
+        `  selected ${s.selector}: ${s.visible ? `${s.width}x${s.height} visible` : s.hidden ? "hidden" : "empty area"}`,
+      );
+    }
+    if (result.candidates?.length) {
+      lines.push("  candidates:");
+      for (const candidate of result.candidates) {
+        const flags = Object.entries(candidate.features || {})
+          .filter(([, enabled]) => enabled)
+          .map(([name]) => name);
+        const suffix = [
+          candidate.label ? `"${candidate.label}"` : "",
+          flags.length ? `[${flags.join(", ")}]` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        lines.push(
+          `    ${candidate.selector} (${candidate.box.width}x${candidate.box.height}, ${candidate.elements} els)${suffix ? ` — ${suffix}` : ""}`,
+        );
+      }
+    } else lines.push("  candidates: none");
+    lines.push(
+      `  fonts: ${result.fonts?.length ? result.fonts.map((f) => f.family).join(", ") : "none"}`,
+    );
+    lines.push(
+      `  libraries: ${result.libraries?.length ? result.libraries.join(", ") : "none"}`,
+    );
+    lines.push(`  canvases: ${result.canvases?.length ?? 0}`);
+    const anim = result.animations || {};
+    const extraAnim = [
+      anim.scrollDriven ? `${anim.scrollDriven} scroll-driven` : "",
+      anim.unreadableStylesheets
+        ? `${anim.unreadableStylesheets} unreadable stylesheet(s)`
+        : "",
+    ].filter(Boolean);
+    lines.push(
+      `  animations: ${anim.total ?? 0} active (${anim.cssAnimation ?? 0} css, ${anim.cssTransition ?? 0} transition, ${anim.waapi ?? 0} waapi, ${anim.keyframes ?? 0} @keyframes${extraAnim.length ? `, ${extraAnim.join(", ")}` : ""})`,
+    );
+    if (result.scrollLimited)
+      lines.push(
+        "  ! SCROLL_LIMIT — the lazy loading was cut short; raise --max-scroll-steps",
+      );
   }
   return lines.join("\n");
 }
