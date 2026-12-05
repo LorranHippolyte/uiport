@@ -106,7 +106,7 @@ export async function probe(options) {
           );
         rendered = await element.evaluate(measureRoot);
       } finally {
-        await handle.dispose();
+        await handle.dispose().catch(() => {});
       }
       selectedInfo = {
         selector: options.selector,

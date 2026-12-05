@@ -383,6 +383,10 @@ test(
   <img name="querySelector" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <img name="createRange" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <img name="getAnimations" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="images" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="fonts" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="scrollingElement" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+  <img name="scrollingElement" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
   <iframe src="about:blank" style="width:400px;height:140px"></iframe>
   <form id="checkout" style="width:420px;height:120px">
     <input type="hidden" name="id" value="99">
@@ -399,12 +403,22 @@ test(
     <input type="hidden" name="checkVisibility" value="1">
     <span>Clobbered Form</span>
   </form>
+  <form id="hidden-clobber-form" style="opacity:0;width:200px;height:80px">
+    <input type="hidden" name="checkVisibility" value="1">
+    <input type="hidden" name="getBoundingClientRect" value="1">
+    <span>Hidden Form</span>
+  </form>
   <section id="sec-hidden-headings" style="width:320px;height:120px">
     <div hidden><h2>SECRET_HIDDEN_HEADING</h2></div>
     <div style="display:none"><h3>SECRET_DISPLAY_NONE</h3></div>
+    <div style="content-visibility:hidden"><h2>SECRET_CONTENT_VIS</h2></div>
+    <div style="opacity:0"><h2>SECRET_OPACITY_ZERO</h2></div>
+    <canvas width="80" height="40"><h2>SECRET_CANVAS_FALLBACK</h2></canvas>
+    <video width="80" height="40"><h2>SECRET_VIDEO_FALLBACK</h2></video>
     <p>Visible Body Copy</p>
   </section>
   <section data-testid="card\u001b[31m" style="width:300px;height:100px"><h3>Card Label</h3></section>
+  <section id="c1\u009bid" style="width:240px;height:80px"><h3>C1 Section</h3></section>
   <section id="sec-a" style="width:300px;height:120px"><h2>Alpha</h2></section>
   <section id="sec-b" style="width:300px;height:120px"><h2>Beta</h2></section>
   <canvas id="c" width="200" height="80" style="width:200px;height:80px"></canvas>
@@ -476,7 +490,7 @@ test(
     assert.equal(hiddenHeadings.label, "Visible Body Copy");
     assert.doesNotMatch(
       hiddenHeadings.label,
-      /SECRET_HIDDEN_HEADING|SECRET_DISPLAY_NONE/,
+      /SECRET_HIDDEN_HEADING|SECRET_DISPLAY_NONE|SECRET_CONTENT_VIS|SECRET_OPACITY_ZERO|SECRET_CANVAS_FALLBACK|SECRET_VIDEO_FALLBACK/,
     );
     const cardCandidate = data.candidates.find((c) => c.label === "Card Label");
     assert.ok(cardCandidate, probedJson.stdout);
@@ -486,7 +500,12 @@ test(
       'section[data-testid="card\\1b [31m"]',
     );
     assert.ok(!cardCandidate.selector.includes("\u001b"));
+    const c1Candidate = data.candidates.find((c) => c.label === "C1 Section");
+    assert.ok(c1Candidate, probedJson.stdout);
+    assert.equal(c1Candidate.selector, "#c1\\9b id");
+    assert.equal(c1Candidate.id, "c1 id");
     assert.ok(!probedJson.stdout.includes("\u001b"));
+    assert.ok(!probedJson.stdout.includes("\u009b"));
 
     const probedHuman = await cli([
       "probe",
@@ -530,6 +549,45 @@ test(
     assert.equal(clobberedData.selected.visible, true);
     assert.equal(clobberedData.selected.width, 280);
     assert.equal(clobberedData.selected.height, 90);
+
+    const hiddenClobbered = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--selector",
+      "#hidden-clobber-form",
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--json",
+    ]);
+    assert.equal(
+      hiddenClobbered.code,
+      0,
+      hiddenClobbered.stdout + hiddenClobbered.stderr,
+    );
+    assert.equal(result(hiddenClobbered).selected.visible, false);
+    assert.equal(result(hiddenClobbered).selected.hidden, true);
+
+    const bodyless = await cli([
+      "probe",
+      "--url",
+      url,
+      "--storage-state",
+      state,
+      "--viewports",
+      "800x600",
+      "--wait",
+      "0",
+      "--pre-js",
+      "const img = Element.prototype.querySelector.call(document.documentElement, 'img[name=getAnimations]'); document.body.remove(); document.documentElement.append(img);",
+      "--json",
+    ]);
+    assert.equal(bodyless.code, 0, bodyless.stdout + bodyless.stderr);
+    assert.equal(typeof result(bodyless).animations.total, "number");
 
     const canvasTarget = await cli([
       "probe",
@@ -806,5 +864,37 @@ test(
     const damagedVal = await cli(validateArgs(source.url, damagedDir));
     assert.equal(damagedVal.code, 1);
     assert.equal(result(damagedVal).error.code, "ARTIFACT_DAMAGED");
+
+    const nonObjectDir = path.join(temp, "non-object-meta");
+    await fs.cp(baseDir, nonObjectDir, { recursive: true });
+    const nonObjectIndex = path.join(nonObjectDir, "index.html");
+    await fs.writeFile(
+      nonObjectIndex,
+      (await fs.readFile(nonObjectIndex, "utf8")).replace(
+        /<script type="application\/json" id="uiport-metadata">[\s\S]*?<\/script>/,
+        '<script type="application/json" id="uiport-metadata">null</script>',
+      ),
+    );
+    const nonObjectVal = await cli(validateArgs(source.url, nonObjectDir));
+    assert.equal(nonObjectVal.code, 1);
+    assert.equal(result(nonObjectVal).error.code, "ARTIFACT_DAMAGED");
+    const nonObjectDiff = await cli([
+      "diff",
+      "--before",
+      baseDir,
+      "--after",
+      nonObjectDir,
+      "--json",
+    ]);
+    assert.equal(nonObjectDiff.code, 1);
+    assert.equal(result(nonObjectDiff).error.code, "ARTIFACT_DAMAGED");
+    const nonObjectInspect = await cli([
+      "inspect",
+      "--dir",
+      nonObjectDir,
+      "--json",
+    ]);
+    assert.equal(nonObjectInspect.code, 1);
+    assert.equal(result(nonObjectInspect).error.code, "ARTIFACT_DAMAGED");
   },
 );

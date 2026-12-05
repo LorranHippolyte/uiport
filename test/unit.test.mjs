@@ -18,6 +18,8 @@ import {
   safeErrorMessage,
 } from "../scripts/lib.mjs";
 import { guardStdout } from "../scripts/stdout.mjs";
+import { inspect } from "../scripts/inspect.mjs";
+import { report } from "../scripts/report.mjs";
 
 test("the stdout guard routes writes to the diagnostics channel and restores stdout", () => {
   const original = process.stdout.write;
@@ -413,5 +415,58 @@ test("browser failures give actionable instructions", async () => {
   } finally {
     if (current === undefined) delete process.env.UIPORT_BROWSER_PATH;
     else process.env.UIPORT_BROWSER_PATH = current;
+  }
+});
+
+test("report formats diff width-only and height dimension mismatches distinctly", () => {
+  const out = report({
+    command: "diff",
+    results: [
+      {
+        viewport: "800x600",
+        identical: false,
+        differenceRatio: 0.1,
+        dimensionsMatch: false,
+        heightDifference: 0,
+      },
+      {
+        viewport: "390x844",
+        identical: false,
+        differenceRatio: 0.2,
+        dimensionsMatch: false,
+        heightDifference: 24,
+      },
+      {
+        viewport: "1024x768",
+        identical: false,
+        differenceRatio: 0.05,
+      },
+    ],
+    limitations: { added: [], removed: [] },
+  });
+  assert.match(
+    out,
+    /800x600 — 10\.0% of the pixels differ, and the dimensions differ/,
+  );
+  assert.doesNotMatch(out, /by 0 px/);
+  assert.match(
+    out,
+    /390x844 — 20\.0% of the pixels differ, and the height differs by 24 px/,
+  );
+  assert.match(out, /1024x768 — 5\.0% of the pixels differ$/m);
+});
+
+test("inspect rejects non-object metadata JSON with ARTIFACT_DAMAGED", async (t) => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), "uiport-inspect-"));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  for (const payload of ["null", "[]", '"text"', "42"]) {
+    const dir = path.join(temp, payload.replace(/[^a-z0-9]/gi, "_"));
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "index.html"),
+      `<!doctype html><script type="application/json" id="uiport-metadata">${payload}</script>`,
+    );
+    const err = await inspect({ directory: dir }).catch((e) => e);
+    assert.equal(err.code, "ARTIFACT_DAMAGED", payload);
   }
 });

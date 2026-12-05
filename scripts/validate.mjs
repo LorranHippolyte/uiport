@@ -202,7 +202,13 @@ export async function validate(options) {
               .locator(`#${METADATA_ID}`)
               .evaluate((el) => {
                 const parsed = JSON.parse(el.textContent);
-                return Array.isArray(parsed?.limitations)
+                if (
+                  !parsed ||
+                  typeof parsed !== "object" ||
+                  Array.isArray(parsed)
+                )
+                  throw new Error("Invalid metadata shape");
+                return Array.isArray(parsed.limitations)
                   ? parsed.limitations
                   : [];
               });

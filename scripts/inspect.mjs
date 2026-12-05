@@ -31,6 +31,8 @@ export async function inspect(options) {
   let metadata;
   try {
     metadata = JSON.parse(match[1]);
+    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
+      throw new Error("Invalid metadata shape");
   } catch {
     throw new UiportError(
       "ARTIFACT_DAMAGED",
